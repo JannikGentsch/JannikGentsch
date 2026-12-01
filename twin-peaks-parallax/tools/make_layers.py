@@ -144,7 +144,7 @@ def pleat_grad(gid, period, dark="#55060b", mid="#a3121b", hi="#d8303a"):
 
 
 def blur_filter(fid, sd):
-    return (f'<filter id="{fid}" x="-50%" y="-50%" width="200%" height="200%">'
+    return (f'<filter id="{fid}" x="-50%" y="-300%" width="200%" height="700%">'
             f'<feGaussianBlur stdDeviation="{n(sd)}"/></filter>')
 
 
@@ -186,6 +186,17 @@ def sidewalk(c, y_from, col="#2b3337"):
         out.append(poly([(s_ * k1 * y_from, y_from), (s_ * (k1 + 0.04) * y_from, y_from),
                          (s_ * (k1 + 0.04) * y1, y1), (s_ * k1 * y1, y1)], "#3c464a"))
     return out
+
+
+def mist(c, gy, h, op, col="#dfe8e4"):
+    """Weicher Bodennebel entlang der Bodenkante gy(x) derselben Ebene (liegt fast nur ÜBER der
+    Kante, damit ihn keine nähere Ebene abschneidet)."""
+    xs = [x for x in range(int(-c.hw) - 80, int(c.hw) + 120, 40)]
+    top = [(x, gy(x) - h) for x in xs]
+    bot = [(x, gy(x) + h * 0.15) for x in reversed(xs)]
+    defs = (f'<filter id="mist" x="-20%" y="-200%" width="140%" height="500%">'
+            f'<feGaussianBlur stdDeviation="{n(h / 3)}"/></filter>')
+    return defs, poly(top + bot, col, f'opacity="{op}" filter="url(#mist)"')
 
 
 # --- Wald: Baumreihen, die Straße und Blick auf die Stadt frei lassen -------------------
@@ -1027,17 +1038,18 @@ def _fband(c):
             (80, 30, 64, 7, 14, -960, 960), (96, 36, 78, 8, 15, -960, 960), (116, 44, 92, 9, 17, -960, 960),
             (138, 52, 108, 10, 18, -960, 960)]
     b += tree_rows(rng, col, rows, sw)
-    return "", b
+    d, m = mist(c, sw, 18, 0.18)
+    return d, b + [m]
 
 
 @layer("fog", "Nebelbänke", 5500, group="Wald")
 def _fog(c):
-    defs = blur_filter("bl", 14)
+    defs = blur_filter("bl", 11)
     b = ['<g filter="url(#bl)">',
-         ell(-520, 52, 320, 11, "#e6eeea", 'opacity="0.26"'),
-         ell(620, 64, 360, 12, "#e6eeea", 'opacity="0.26"'),
-         ell(-300, 150, 380, 12, "#e6eeea", 'opacity="0.18"'),
-         ell(360, 140, 340, 12, "#e6eeea", 'opacity="0.18"'),
+         ell(-520, 58, 340, 10, "#e6eeea", 'opacity="0.24"'),
+         ell(600, 66, 380, 10, "#e6eeea", 'opacity="0.24"'),
+         ell(-260, 92, 360, 9, "#e6eeea", 'opacity="0.16"'),
+         ell(330, 88, 330, 9, "#e6eeea", 'opacity="0.16"'),
          "</g>"]
     return defs, b
 
@@ -1053,7 +1065,8 @@ def _firs_back(c):
             (190, 180, 330, 16, 30, 470, 960), (208, 60, 170, 10, 20, -960, 960), (238, 70, 210, 11, 22, -960, 960),
             (272, 80, 240, 13, 24, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
-    return "", b
+    d, m = mist(c, gy, 42, 0.17)
+    return d, b + [m]
 
 
 @layer("firs_mid", "Tannen Mitte", 4000, group="Wald")
@@ -1073,7 +1086,8 @@ def _firs_mid(c):
     b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(330, 60, 150, 10, 22, -960, 960), (368, 70, 190, 12, 24, -960, 960), (414, 90, 230, 14, 28, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
-    return "", b
+    d, m = mist(c, gy, 50, 0.13)
+    return d, b + [m]
 
 
 @layer("firs_mid2", "Tannen halbnah", 3200, group="Wald")
@@ -1092,7 +1106,8 @@ def _firs_mid2(c):
     b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(436, 80, 200, 14, 28, -960, 960), (486, 100, 240, 16, 32, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
-    return "", b
+    d, m = mist(c, gy, 55, 0.1)
+    return d, b + [m]
 
 
 @layer("firs_near", "Tannen nah", 2500, group="Wald")
@@ -1108,16 +1123,17 @@ def _firs_near(c):
     b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(490, 60, 170, 18, 36, -960, 960), (530, 80, 210, 22, 40, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
-    return "", b
+    d, m = mist(c, gy, 60, 0.08)
+    return d, b + [m]
 
 
 @layer("fog_front", "Nebelschleier vorne", 1800, group="Wald")
 def _fogf(c):
-    defs = blur_filter("bl", 22)
+    defs = blur_filter("bl", 13)
     b = ['<g filter="url(#bl)">',
-         ell(-420, 420, 520, 26, "#e6eeea", 'opacity="0.24"'),
-         ell(480, 395, 480, 22, "#e6eeea", 'opacity="0.2"'),
-         ell(0, 470, 700, 30, "#e6eeea", 'opacity="0.18"'),
+         ell(-460, 396, 520, 14, "#e6eeea", 'opacity="0.2"'),
+         ell(500, 384, 480, 13, "#e6eeea", 'opacity="0.17"'),
+         ell(0, 408, 640, 14, "#e6eeea", 'opacity="0.14"'),
          "</g>"]
     return defs, b
 
