@@ -57,7 +57,7 @@ def LD(old):
 
 
 CEND = LD(16040)             # Endposition der Kamera
-PORTALS = [(DW, WIN), (PROS_D, PROS_O), (CURT_D, SLIT_O)]
+PORTALS = [(DW, WIN), (PROS_D, PROS_O)]   # der Bühnenvorhang darf sich öffnen
 
 
 def cw(delta, O):
@@ -230,7 +230,7 @@ def tree_rows(rng, col, rows, ground_y=None, n_t=5):
 LAYERS = []
 
 
-def layer(key, title, D, ref=0.0, cd=None, px=3840, group="", hw=None, world=False, dy=0.0):
+def layer(key, title, D, ref=0.0, cd=None, px=3840, group="", hw=None, world=False, dy=0.0, variant=None):
     if hw is not None:
         ref = D - hw / KX
     if cd is None:
@@ -238,9 +238,48 @@ def layer(key, title, D, ref=0.0, cd=None, px=3840, group="", hw=None, world=Fal
 
     def deco(fn):
         LAYERS.append(dict(key=key, title=title, D=D, ref=ref, cd=cd, px=px, build=fn,
-                           group=group, world=world, dy=dy))
+                           group=group, world=world, dy=dy, variant=variant))
         return fn
     return deco
+
+
+MODE = "static"     # "static" = alles in den Ebenen; "anim" = bewegliche Teile als eigene Ebenen
+_PARTS = []
+ANIM = {}           # (ebene, teil) -> Spuren
+
+
+def part(key, title, els, static=True):
+    """Bewegliches Element. Statisch: in der Ebene enthalten (falls static=True).
+    Animiert: wird als eigene Ebene gleicher Tiefe/Größe ausgegeben."""
+    sv = els if isinstance(els, str) else "".join(els)
+    if MODE == "anim":
+        _PARTS.append(dict(key=key, title=title, svg=sv))
+        return ""
+    return sv if static else ""
+
+
+def anim(layer_key, part_key, prop, keys, interp="linear"):
+    """prop: opacity (%), x / y (Welt-Versatz), z (absolute Tiefe D)."""
+    ANIM.setdefault((layer_key, part_key), []).append(dict(prop=prop, keys=keys, interp=interp))
+
+
+def flicker(seed, t0, t1, rate, base=100, low=(15, 60), dur=(0.04, 0.18)):
+    """Zufälliges, aber reproduzierbares Flackern (Hold-Keyframes)."""
+    rng = random.Random(seed)
+    keys = [[0.0, base]]
+    t = t0
+    while True:
+        t += rng.expovariate(rate)
+        if t >= t1:
+            break
+        d = rng.uniform(*dur)
+        keys += [[round(t, 2), round(rng.uniform(*low))], [round(t + d, 2), base]]
+        t += d
+        if rng.random() < 0.35:
+            t += rng.uniform(0.05, 0.12)
+            keys += [[round(t, 2), round(rng.uniform(*low))], [round(t + 0.06, 2), base]]
+            t += 0.06
+    return keys
 
 
 class Ctx:
@@ -259,37 +298,51 @@ class Ctx:
 
 
 # =========================================================================== HINTERGRUND
-@layer("sky", "Himmel – statischer Horizont", 60000, group="Hintergrund")
-def _sky(c):
+SKY = dict(night=dict(stops=[(0, "#09151b"), (0.30, "#142c35"), (0.47, "#2f5357"), (0.535, "#7b978f"),
+                             (0.58, "#a5b9b0"), (1, "#b6c6be")], stars=70, glow=0.10, moon="#ece6d2"),
+           dusk=dict(stops=[(0, "#1b1d3a"), (0.28, "#33305a"), (0.44, "#7a4e6e"), (0.52, "#d9806a"),
+                            (0.57, "#f2ab78"), (1, "#f6c99a")], stars=18, glow=0.22, moon="#f6efe0"))
+
+
+def sky_impl(c, pal):
     rng = random.Random(1)
-    defs = ('<linearGradient id="sky" x1="0" y1="-540" x2="0" y2="540" gradientUnits="userSpaceOnUse">'
-            '<stop offset="0" stop-color="#09151b"/><stop offset="0.30" stop-color="#142c35"/>'
-            '<stop offset="0.47" stop-color="#2f5357"/><stop offset="0.535" stop-color="#7b978f"/>'
-            '<stop offset="0.58" stop-color="#a5b9b0"/><stop offset="1" stop-color="#b6c6be"/>'
+    stops = "".join(f'<stop offset="{o}" stop-color="{col}"/>' for o, col in pal["stops"])
+    defs = (f'<linearGradient id="sky" x1="0" y1="-540" x2="0" y2="540" gradientUnits="userSpaceOnUse">{stops}'
             '</linearGradient>' + radial("halo", "#eae5d0", 0.22) + blur_filter("tg", 30))
     b = [rect(-c.hw, -c.hh, 2 * c.hw, 2 * c.hh, "url(#sky)")]
-    for _ in range(70):
+    for _ in range(pal["stars"]):
         x, y = rng.uniform(-960, 960), rng.uniform(-540, -170)
         b.append(circ(x, y, rng.uniform(0.6, 1.5), "#e3ece8", f'opacity="{rng.uniform(0.25, 0.8):.2f}"'))
-    b.append(ell(0, 30, 620, 70, "#f2c48a", 'opacity="0.10" filter="url(#tg)"'))
-    b.append(ell(0, 25, 300, 34, "#f6d3a0", 'opacity="0.10" filter="url(#tg)"'))
+    g = pal["glow"]
+    b.append(ell(0, 30, 620, 70, "#f2c48a", f'opacity="{g}" filter="url(#tg)"'))
+    b.append(ell(0, 25, 300, 34, "#f6d3a0", f'opacity="{g}" filter="url(#tg)"'))
     b.append(circ(-560, -330, 150, "url(#halo)"))
-    b.append(circ(-560, -330, 30, "#ece6d2"))
+    b.append(circ(-560, -330, 30, pal["moon"]))
     return defs, b
 
 
-@layer("mountains", "Berge – die zwei Gipfel", 40000, group="Hintergrund", dy=-10)
-def _mountains(c):
-    lit, shade, side = "#4b6c69", "#36524f", "#42625f"
-    snow_l, snow_s = "#e2e9e4", "#b3c3be"
+@layer("sky", "Himmel – statischer Horizont", 60000, group="Hintergrund")
+def _sky(c):
+    return sky_impl(c, SKY["night"])
+
+
+@layer("sky", "Himmel – Dämmerung", 60000, group="Hintergrund", variant="daemmerung")
+def _sky_dusk(c):
+    return sky_impl(c, SKY["dusk"])
+
+
+MOUNT = dict(night=("#4b6c69", "#36524f", "#42625f", "#e2e9e4", "#b3c3be", "#3e5b58"),
+             dusk=("#77708c", "#544e6d", "#665f7e", "#f8dccb", "#c3a7bc", "#5d5774"))
+
+
+def mountains_impl(c, pal):
+    lit, shade, side, snow_l, snow_s, base = pal
     b = []
-    # rechter Berg (hinten)
     rpk = (300, -232)
     right = [(-60, 60), (40, 0), (120, -60), (210, -150), rpk, (400, -170), (520, -122),
              (680, -92), (840, -44), (1000, -12), (1000, 220), (-60, 220)]
     b.append(poly(right, lit))
     b.append(poly([rpk, (400, -170), (520, -122), (680, -92), (840, -44), (1000, -12), (1000, 220), (430, 220)], shade))
-    # linker Berg (vorne)
     lpk = (-330, -262)
     left = [(-1000, -24), (-800, -92), (-640, -150), (-470, -205), lpk, (-230, -180), (-120, -95),
             (-20, -18), (70, 46), (70, 220), (-1000, 220)]
@@ -303,21 +356,26 @@ def _mountains(c):
         ys = (L[1] + Rr[1]) / 2
         jag = [lerp(Rr, L, t) for t in (0.2, 0.4, 0.6, 0.8)]
         jag = [(x, y + (10 if i % 2 == 0 else -4)) for i, (x, y) in enumerate(jag)]
-        full = [pk, Rr] + jag + [L]
-        out = [poly(full, snow_l)]
-        fx = fac_x_at
-        shade_pts = [pk, Rr] + [p for p in jag if p[0] > fx] + [(fx, ys + 6)]
-        out.append(poly(shade_pts, snow_s))
+        out = [poly([pk, Rr] + jag + [L], snow_l)]
+        out.append(poly([pk, Rr] + [q for q in jag if q[0] > fac_x_at] + [(fac_x_at, ys + 6)], snow_s))
         return out
     b += cap(rpk, (210, -150), (400, -170), 318, 0.42)
     b += cap(lpk, (-470, -205), (-230, -180), -316, 0.45)
-    b.append(rect(-c.hw, 210, 2 * c.hw, c.hh - 210, "#3e5b58"))
+    b.append(rect(-c.hw, 210, 2 * c.hw, c.hh - 210, base))
     return "", b
 
 
-@layer("clouds", "Wolken", 30000, group="Hintergrund")
-def _clouds(c):
-    col, under = "#dce5e0", "#b9c8c2"
+@layer("mountains", "Berge – die zwei Gipfel", 40000, group="Hintergrund", dy=-10)
+def _mountains(c):
+    return mountains_impl(c, MOUNT["night"])
+
+
+@layer("mountains", "Berge – Dämmerung", 40000, group="Hintergrund", dy=-10, variant="daemmerung")
+def _mountains_dusk(c):
+    return mountains_impl(c, MOUNT["dusk"])
+
+
+def clouds_impl(c, col, under):
     clouds = [(-700, -150, 380, 24), (-250, -188, 300, 20), (130, -118, 430, 26), (540, -176, 260, 18),
               (-960, -70, 330, 22), (-320, -392, 230, 16), (360, -330, 330, 18), (780, -92, 260, 20),
               (-560, -270, 200, 14)]
@@ -327,6 +385,16 @@ def _clouds(c):
         b.append(rect(x, y, w, h * 0.8, col, rx=h * 0.4, extra='opacity="0.95"'))
         b.append(rect(x + w * 0.18, y - h * 0.55, w * 0.42, h * 0.8, col, rx=h * 0.4, extra='opacity="0.95"'))
     return "", b
+
+
+@layer("clouds", "Wolken", 30000, group="Hintergrund")
+def _clouds(c):
+    return clouds_impl(c, "#dce5e0", "#b9c8c2")
+
+
+@layer("clouds", "Wolken – Dämmerung", 30000, group="Hintergrund", variant="daemmerung")
+def _clouds_dusk(c):
+    return clouds_impl(c, "#f5c2a6", "#b97c88")
 
 
 @layer("ridge", "Ferne Waldkante", 24000, group="Hintergrund", dy=-20)
@@ -351,25 +419,26 @@ def _gn(c):
     rng = random.Random(5)
     b = []
     b.append(ground([(-c.hw, 46), (-300, 47), (0, 45), (400, 47), (c.hw, 44)], c.hh, "#44615c"))
-    cliff = [(-c.hw, -42), (-860, -46), (-700, -42), (-560, -34), (-472, -27), (-447, -24),
-             (-440, 52), (-c.hw, 52)]
-    b.append(poly(cliff, "#3c5854"))
-    b.append(poly([(-472, -27), (-447, -24), (-440, 52), (-476, 52)], "#314a47"))
-    # Wasserfall
-    b.append(rect(-470, -26, 20, 78, "#e7efec"))
-    for xx in (-466, -460, -455):
-        b.append(rect(xx, -24, 1.2, 74, "#c6d6d2"))
-    b.append(ell(-460, 51, 44, 7, "#e7efec", 'opacity="0.7"'))
-    b.append(rect(-560, 50, 300, 3.5, "#8fb0ab"))
-    # Hotel
+    top = [(-c.hw, -60), (-880, -66), (-760, -64), (-600, -58), (-470, -52), (-398, -49), (-380, -48)]
+    b.append(poly(top + [(-326, -46), (-322, 52), (-c.hw, 52)], "#3c5854"))
+    b.append(poly([(-336, -47), (-326, -46), (-322, 52), (-332, 52)], "#2f4744"))
+    # Wasserfall (breit, mit Fallstreifen und Gischt)
+    b.append(poly([(-382, -48), (-336, -47), (-333, 50), (-385, 50)], "#e9f1ee"))
+    for i, xx in enumerate(range(-379, -338, 5)):
+        b.append(rect(xx, -45 + (i % 3) * 6, 1.4, 92 - (i % 3) * 6, "#c3d5d1"))
+    b.append(rect(-384, -50, 50, 3, "#ffffff", extra='opacity="0.7"'))
+    b.append(ell(-358, 48, 70, 10, "#eef4f2", 'opacity="0.75"'))
+    b.append(ell(-358, 42, 46, 7, "#ffffff", 'opacity="0.5"'))
+    b.append(rect(-450, 49, 330, 4, "#8fb0ab"))
+    # Hotel auf der Klippe
     body = "#263837"
-    b.append(rect(-770, -64, 250, 30, body))
-    b.append(poly([(-775, -64), (-740, -80), (-560, -80), (-515, -64)], "#1f2f2e"))
-    b.append(poly([(-700, -80), (-680, -94), (-660, -80)], "#1f2f2e"))
-    b.append(poly([(-610, -80), (-590, -94), (-570, -80)], "#1f2f2e"))
-    for row in (-58, -48, -40):
-        x = -762
-        while x < -528:
+    b.append(rect(-800, -86, 300, 28, body))
+    b.append(poly([(-806, -86), (-770, -102), (-540, -102), (-494, -86)], "#1f2f2e"))
+    for px_ in (-730, -650, -575):
+        b.append(poly([(px_ - 20, -102), (px_, -117), (px_ + 20, -102)], "#1f2f2e"))
+    for row in (-80, -71, -63):
+        x = -792
+        while x < -508:
             if rng.random() < 0.72:
                 b.append(rect(x, row, 3, 4, "#f1c86f"))
             x += 7
@@ -389,10 +458,10 @@ def _saw(c):
     b.append(rect(632, -56, 10, 108, stack))
     smoke = [(606, -86, 8, .8), (614, -102, 11, .72), (628, -118, 14, .64), (648, -132, 16, .56),
              (674, -142, 18, .48), (704, -149, 19, .4), (736, -152, 18, .3)]
-    for x, y, r, o in smoke:
-        b.append(circ(x, y, r, "#c9d3cf", f'opacity="{o}"'))
-    for x, y, r, o in [(637, -66, 6, .7), (644, -78, 8, .55), (656, -88, 10, .4)]:
-        b.append(circ(x, y, r, "#c9d3cf", f'opacity="{o}"'))
+    sm = [circ(x, y, r, "#c9d3cf", f'opacity="{o}"') for x, y, r, o in smoke]
+    sm += [circ(x, y, r, "#c9d3cf", f'opacity="{o}"')
+           for x, y, r, o in [(637, -66, 6, .7), (644, -78, 8, .55), (656, -88, 10, .4)]]
+    b.append(part("smoke", "Rauch aus dem Sägewerk", sm))
     hall = "#2d4140"
     b.append(poly([(350, 52), (350, 14), (455, -8), (560, 14), (560, 52)], hall))
     b.append(poly([(560, 52), (560, 24), (660, 30), (660, 52)], "#283a39"))
@@ -532,13 +601,24 @@ def _lamp(c):
     base = LEYE * F / (LD(16760) - CEND)
     x = -600
     defs = radial("glow", "#ffcf8a", 0.38) + radial("sh", "#000", 0.45)
-    b = [circ(x, -215, 330, "url(#glow)"), ell(x, base, 60, 8, "url(#sh)")]
+    b = [part("glow", "Lichtschein der Stehlampe", circ(x, -215, 330, "url(#glow)")), ell(x, base, 60, 8, "url(#sh)")]
     b.append(ell(x, base - 4, 36, 7, "#140c0c"))
     b.append(rect(x - 3.5, -175, 7, base - 4 + 175, "#1a1110"))
     b.append(poly([(x - 46, -280), (x + 46, -280), (x + 76, -168), (x - 76, -168)], "#f1e3c6"))
     b.append(ell(x, -168, 76, 9, "#fff4dc"))
     b.append(poly([(x + 10, -280), (x + 46, -280), (x + 76, -168), (x + 22, -168)], "#d9c6a2", 'opacity="0.6"'))
     return defs, b
+
+
+@lodge("lodge_beam", "Lodge – Lichtkegel von oben", 16560, px=3840)
+def _lbeam(c):
+    defs = blur_filter("bb", 14) + (
+        '<linearGradient id="bg" x1="0" y1="-560" x2="0" y2="470" gradientUnits="userSpaceOnUse">'
+        '<stop offset="0" stop-color="#ffe2b0" stop-opacity="0.02"/>'
+        '<stop offset="1" stop-color="#ffe2b0" stop-opacity="0.22"/></linearGradient>')
+    beam = [poly([(-60, -c.hh - 10), (60, -c.hh - 10), (215, 455), (-215, 455)], "url(#bg)", 'filter="url(#bb)"'),
+            ell(0, 462, 225, 34, "#ffe6bd", 'opacity="0.22" filter="url(#bb)"')]
+    return defs, [part("beam", "Lichtkegel in der Lodge", beam)]
 
 
 @lodge("lodge_chairs", "Lodge – zwei Sessel", 16647, px=7680)
@@ -604,14 +684,33 @@ def _curtain(c):
             '<radialGradient id="spot" cx="0" cy="-8" r="80" gradientUnits="userSpaceOnUse">'
             '<stop offset="0" stop-color="#fff6e0" stop-opacity="0.35"/>'
             '<stop offset="1" stop-color="#1a1020" stop-opacity="0.55"/></radialGradient>')
-    slit = "M -3 -55 C -7 -20 -15 4 -22 28 L 22 28 C 15 4 7 -20 3 -55 Z"
-    full = f"M {n(-W)} {n(-H)} H {n(W)} V {n(H)} H {n(-W)} Z {slit}"
-    b = [path(full, "url(#tin)", 'fill-rule="evenodd"'),
-         path(full, "url(#spot)", 'fill-rule="evenodd"')]
-    # Falten-Schatten am Spalt
-    b.append(path("M -3 -55 C -7 -20 -15 4 -22 28 L -30 28 C -20 4 -10 -20 -5 -55 Z", "#000", 'opacity="0.3"'))
-    b.append(path("M 3 -55 C 7 -20 15 4 22 28 L 30 28 C 20 4 10 -20 5 -55 Z", "#000", 'opacity="0.3"'))
+    shadows = [path("M -3 -55 C -7 -20 -15 4 -22 28 L -30 28 C -20 4 -10 -20 -5 -55 Z", "#000", 'opacity="0.3"'),
+               path("M 3 -55 C 7 -20 15 4 22 28 L 30 28 C 20 4 10 -20 5 -55 Z", "#000", 'opacity="0.3"')]
+    if MODE == "static":
+        slit = "M -3 -55 C -7 -20 -15 4 -22 28 L 22 28 C 15 4 7 -20 3 -55 Z"
+        full = f"M {n(-W)} {n(-H)} H {n(W)} V {n(H)} H {n(-W)} Z {slit}"
+        return defs, [path(full, "url(#tin)", 'fill-rule="evenodd"'),
+                      path(full, "url(#spot)", 'fill-rule="evenodd"')] + shadows
+    b = []
+    for sx, key, title in ((-1, "left", "Vorhang links"), (1, "right", "Vorhang rechts")):
+        half = (f"M {n(sx * W)} {n(-H)} L 0 {n(-H)} L 0 -55 L {sx * 3} -55 C {sx * 7} -20 {sx * 15} 4 "
+                f"{sx * 22} 28 L {sx * 22} {n(H)} L {n(sx * W)} {n(H)} Z")
+        b.append(part(key, title, [path(half, "url(#tin)"), path(half, "url(#spot)"),
+                                   shadows[0 if sx < 0 else 1]]))
     return defs, b
+
+
+@inner("stage_beams", "Bühne – farbige Lichtkegel", DW + 540)
+def _beams(c):
+    defs = blur_filter("sb", 2.5)
+    top = -c.hh - 4
+
+    def beam(x0, x1, col, op):
+        return poly([(x0 - 3, top), (x0 + 3, top), (x1 + 24, DECK_Y), (x1 - 24, DECK_Y)], col,
+                    f'opacity="{op}" filter="url(#sb)"')
+    a = [beam(-90, -40, "#fff1c9", 0.13), beam(0, 45, "#ff6fb0", 0.10), beam(90, 125, "#fff1c9", 0.13)]
+    bb = [beam(-90, -125, "#6fc3ff", 0.10), beam(0, -45, "#fff1c9", 0.12), beam(90, 40, "#ff6fb0", 0.10)]
+    return defs, [part("a", "Lichtkegel A", a), part("b", "Lichtkegel B", bb)]
 
 
 def deck_band(c, lo, hi, spot=False):
@@ -686,9 +785,10 @@ def _pros(c):
         b.append(circ(sx, 14, 4, "#2c2422"))
     # Neon über der Bühne
     neon = 'letter-spacing="1.5"'
-    b.append(text(0, top - 26, "BANG BANG BAR", 15, "none",
-                  extra=f'stroke="#38c6ff" stroke-width="2.4" opacity="0.8" filter="url(#nb)" {neon}'))
-    b.append(text(0, top - 26, "BANG BANG BAR", 15, "#e6f8ff", extra=f'stroke="#5ad1ff" stroke-width="0.5" {neon}'))
+    b.append(part("neon", "Neon 'Bang Bang Bar'", [
+        text(0, top - 26, "BANG BANG BAR", 15, "none",
+             extra=f'stroke="#38c6ff" stroke-width="2.4" opacity="0.8" filter="url(#nb)" {neon}'),
+        text(0, top - 26, "BANG BANG BAR", 15, "#e6f8ff", extra=f'stroke="#5ad1ff" stroke-width="0.5" {neon}')]))
     return defs, b
 
 
@@ -711,6 +811,7 @@ def tables(c, xs, z_floor):
     base = EYE_IN * (c.D - C_ROOM) / (z_floor - C_ROOM)
     defs = radial("cg", "#ff4a3a", 0.55) + radial("sh", "#000", 0.45)
     b = []
+    glows = []
     for x in xs:
         b.append(ell(x, base, 34, 3, "url(#sh)"))
         for s in (-1, 1):
@@ -724,8 +825,9 @@ def tables(c, xs, z_floor):
         b.append(ell(x, base - 0.6, 7, 1.3, "#1c110c"))
         b.append(rect(x - 17, base - 28.5, 34, 2.2, "#3a2519"))
         b.append(ell(x, base - 28.5, 17, 2.2, "#5a3a2a"))
-        b.append(circ(x, base - 32, 9, "url(#cg)"))
+        glows.append(circ(x, base - 32, 9, "url(#cg)"))
         b.append(rect(x - 1.4, base - 34, 2.8, 4, "#e2362f", rx=1))
+    b.append(part("candles", "Kerzenschein", glows))
     return defs, b
 
 
@@ -753,12 +855,14 @@ def _tn(c):
 def _lamps(c):
     defs = radial("lg", "#ffbf5e", 0.45)
     b = []
+    glow = []
     for x in (-130, -45, 45, 130):
         b.append(rect(x - 0.3, -c.hh - 2, 0.6, c.hh - 38, "#0b0807"))
-        b.append(poly([(x - 18, 60), (x + 18, 60), (x + 8, -31), (x - 8, -31)], "#ffcf8a", 'opacity="0.05"'))
-        b.append(circ(x, -30, 24, "url(#lg)"))
+        glow.append(poly([(x - 18, 60), (x + 18, 60), (x + 8, -31), (x - 8, -31)], "#ffcf8a", 'opacity="0.05"'))
+        glow.append(circ(x, -30, 24, "url(#lg)"))
         b.append(poly([(x - 8, -31), (x + 8, -31), (x + 4, -40), (x - 4, -40)], "#b8842c"))
         b.append(ell(x, -31, 8, 1.2, "#ffe7b0"))
+    b.insert(0, part("glow", "Lichtschein der Hängelampen", glow))
     return defs, b
 
 
@@ -790,9 +894,11 @@ def _roadhouse(c):
     b.append(rect(-wx - 16, wy + 8, 2 * wx + 32, 6, "#c4b597"))
     b.append(rect(-wx - 16, wy + 14, 2 * wx + 32, 2.5, "#000", extra='opacity="0.35"'))
     ts = 'letter-spacing="2"'
-    b.append(text(0, -86, "ROADHOUSE", 26, "none",
-                  extra=f'stroke="#ff2d55" stroke-width="4" opacity="0.7" filter="url(#neonblur)" {ts}'))
-    b.append(text(0, -86, "ROADHOUSE", 26, "#ffe3ea", extra=f'stroke="#ff4d6d" stroke-width="0.9" {ts}'))
+    b.append(text(0, -86, "ROADHOUSE", 26, "#3a1e22", extra=ts))
+    b.append(part("neon", "Neon 'Roadhouse'", [
+        text(0, -86, "ROADHOUSE", 26, "none",
+             extra=f'stroke="#ff2d55" stroke-width="4" opacity="0.7" filter="url(#neonblur)" {ts}'),
+        text(0, -86, "ROADHOUSE", 26, "#ffe3ea", extra=f'stroke="#ff4d6d" stroke-width="0.9" {ts}')]))
     # Sockel, Tür, Treppe
     b.append(rect(-FW, EYE_IN, 2 * FW, bot - EYE_IN, "#2a2523"))
     b.append(rect(-FW, EYE_IN, 2 * FW, 2, "#3a3431"))
@@ -847,6 +953,33 @@ def _street(c):
     b.append(rect(-905, -178, 200, 64, "#e8e0cf", rx=10))
     b.append(rect(-893, -166, 176, 40, "#c8202a", rx=7))
     b.append(text(-805, -137, "DOUBLE R", 27, "#fff3e0", extra='letter-spacing="1.5"'))
+    # Kirschkuchen-Leuchtreklame auf dem Dach
+    b.append(rect(-604, -60, 6, 6, "#141c1d"))
+    b.append(rect(-462, -60, 6, 6, "#141c1d"))
+    b.append(rect(-640, -156, 220, 98, "#141b1c", rx=8))
+    b.append(rect(-640, -156, 220, 98, "none", rx=8, extra='stroke="#2c3638" stroke-width="2"'))
+    pie_off = [path("M -626 -76 L -560 -76 L -584 -134 Z", "#3a2a24"),
+               text(-490, -112, "CHERRY", 24, "#3b2a2e", extra='letter-spacing="1"'),
+               text(-490, -79, "PIE", 30, "#3b2a2e", extra='letter-spacing="2"')]
+    b += pie_off
+    neon_els = []
+    for blur in (True, False):
+        f_ = ' filter="url(#pg)" opacity="0.8"' if blur else ""
+        sw_ = 5 if blur else 2
+        neon_els.append(f'<path d="M -626 -76 L -560 -76 L -584 -134 Z" fill="none" stroke="#ffb347" '
+                        f'stroke-width="{sw_}" stroke-linejoin="round"{f_}/>')
+        neon_els.append(f'<path d="M -584 -134 Q -566 -110 -560 -76" fill="none" stroke="#ffd27a" '
+                        f'stroke-width="{sw_ + 2}"{f_}/>')
+        for cx_, cy_ in ((-600, -96), (-588, -88)):
+            neon_els.append(f'<circle cx="{cx_}" cy="{cy_}" r="6.5" fill="{"none" if blur else "#ff3048"}" '
+                            f'stroke="#ff3048" stroke-width="{sw_}"{f_}/>')
+        neon_els.append(f'<path d="M -600 -102 Q -596 -116 -588 -118 M -588 -94 Q -588 -110 -588 -118" fill="none" '
+                        f'stroke="#7dff8a" stroke-width="{sw_ - 0.6}"{f_}/>')
+        neon_els.append(text(-490, -112, "CHERRY", 24, "none" if blur else "#ffe0e6",
+                             extra=f'stroke="#ff3b5c" stroke-width="{sw_ - 0.8}" letter-spacing="1"{f_}'))
+        neon_els.append(text(-490, -79, "PIE", 30, "none" if blur else "#ffe0e6",
+                             extra=f'stroke="#ff3b5c" stroke-width="{sw_ - 0.8}" letter-spacing="2"{f_}'))
+    b.append(part("neon_pie", "Neon 'Cherry Pie'", neon_els))
     # Wasserturm
     tx = 2380
     for lx in (-70, -25, 25, 70):
@@ -857,7 +990,7 @@ def _street(c):
     b.append(poly([(tx - 98, -335), (tx, -390), (tx + 98, -335)], "#243234"))
     b.append(text(tx, -255, "TWIN PEAKS", 22, "#c9d2cf", extra='letter-spacing="1"'))
     # Laternen
-    defs = radial("lg", "#ffd28c", 0.6)
+    defs = radial("lg", "#ffd28c", 0.6) + blur_filter("pg", 3)
     for lx in (-330, 330):
         b.append(rect(lx - 3, -150, 6, st + 150, "#141c1d"))
         b.append(circ(lx, -150, 60, "url(#lg)"))
@@ -872,7 +1005,9 @@ def _street(c):
 @layer("trafficlight", "Ampel an der Leitung", 13000, world=True, px=7680, group="Stadt")
 def _traffic(c):
     st = STREET
-    defs = radial("red", "#ff2a2a", 0.55) + radial("redc", "#ff2a2a", 0.9, 0.0)
+    lights = dict(red=(-200, "#ff2e2e", "#ff2a2a"), yellow=(-186, "#ffc23a", "#ffb020"),
+                  green=(-172, "#3dff8a", "#20e070"))
+    defs = "".join(radial(f"g{k}", v[2], 0.55) + radial(f"c{k}", v[2], 0.9, 0.0) for k, v in lights.items())
     wire = "#0b0f10"
     b = []
     for dy in (0, 12):
@@ -882,13 +1017,14 @@ def _traffic(c):
         b.append(rect(px_ - 6, -275, 12, st + 280, "#0d1314"))
         b.append(rect(px_ - 50, -268, 100, 6, "#0d1314"))
     b.append(rect(-1.2, -232, 2.4, 20, wire))
-    b.append(circ(0, -200, 48, "url(#red)"))
     b.append(rect(-10, -212, 20, 52, "#101213", rx=3))
     b.append(rect(-12, -212, 24, 3, "#0a0b0b"))
-    b.append(circ(0, -200, 5.5, "#ff2e2e"))
-    b.append(circ(0, -200, 11, "url(#redc)"))
-    b.append(circ(0, -186, 5.5, "#2a2d2c"))
-    b.append(circ(0, -172, 5.5, "#2a2d2c"))
+    for k, (y, c1, _) in lights.items():
+        b.append(circ(0, y, 5.5, "#2a2d2c"))
+    names = dict(red="rot", yellow="gelb", green="grün")
+    for k, (y, c1, _) in lights.items():
+        b.append(part(k, f"Ampel {names[k]}", [circ(0, y, 48, f"url(#g{k})"), circ(0, y, 5.5, c1),
+                                                circ(0, y, 11, f"url(#c{k})")], static=(k == "red")))
     return defs, b
 
 
@@ -950,6 +1086,52 @@ def _roadside_near(c):
     return "", b
 
 
+@layer("car", "Auto mit Scheinwerfern (Gegenverkehr)", 11800, hw=130, world=True, px=3840, group="Stadt")
+def _car(c):
+    st, x = STREET, -46
+    defs = radial("hl", "#fff6d8", 0.75) + radial("sh", "#000", 0.5)
+    b = [ell(x, st, 46, 4, "url(#sh)"), ell(x, st + 4, 44, 6, "#fff1c0", 'opacity="0.18"')]
+    b.append(rect(x - 36, st - 31, 72, 23, "#3c4f6b", rx=5))
+    b.append(path(f"M {x - 28} {st - 30} L {x - 21} {st - 50} L {x + 21} {st - 50} L {x + 28} {st - 30} Z", "#34465f"))
+    b.append(path(f"M {x - 24} {st - 31} L {x - 18.5} {st - 47} L {x + 18.5} {st - 47} L {x + 24} {st - 31} Z",
+                  "#a9bccb", 'opacity="0.35"'))
+    b.append(rect(x - 30, st - 17, 60, 5, "#1a2230", rx=1.5))
+    b.append(rect(x - 36, st - 12, 72, 4, "#2a3a50", rx=1.5))
+    for wx_ in (x - 34, x + 24):
+        b.append(rect(wx_, st - 9, 10, 9, "#0d0d0d", rx=2))
+    for hx in (x - 24, x + 24):
+        b.append(circ(hx, st - 21, 30, "url(#hl)"))
+        b.append(circ(hx, st - 21, 3.8, "#fffbe8"))
+    return defs, b
+
+
+@layer("logtruck", "Holztransporter", 10200, hw=140, world=True, px=3840, group="Stadt")
+def _truck(c):
+    st, x = STREET, 50
+    defs = radial("tl", "#ff2a2a", 0.6) + radial("sh", "#000", 0.5)
+    b = [ell(x, st, 52, 4, "url(#sh)")]
+    for wx_ in (x - 38, x - 26, x + 14, x + 26):
+        b.append(rect(wx_, st - 15, 12, 15, "#0d0d0d", rx=2))
+    b.append(rect(x - 40, st - 28, 80, 13, "#1d1f20"))
+    b.append(rect(x - 40, st - 30, 80, 3, "#2c2f30"))
+    for sx_ in (x - 42, x + 38):
+        b.append(rect(sx_, st - 80, 4, 52, "#2a2c2d"))
+    logs = [(-28, -38), (-9.3, -38), (9.3, -38), (28, -38), (-18.6, -54), (0, -54), (18.6, -54),
+            (-9.3, -70), (9.3, -70)]
+    for lx, ly in logs:
+        b.append(circ(x + lx, st + ly, 9.6, "#8a6a42"))
+        b.append(circ(x + lx, st + ly, 7.6, "#c49a63"))
+        b.append(circ(x + lx, st + ly, 4.2, "#d8b07a"))
+        b.append(circ(x + lx, st + ly, 1.2, "#8a6a42"))
+    b.append(f'<path d="M {x - 40} {st - 62} Q {x} {st - 52} {x + 40} {st - 62}" fill="none" '
+             f'stroke="#5d6163" stroke-width="1.4"/>')
+    for tx_ in (x - 37, x + 31):
+        b.append(circ(tx_ + 3, st - 23, 14, "url(#tl)"))
+        b.append(rect(tx_, st - 25, 6, 4, "#ff2a2a", rx=1))
+    b.append(rect(x - 8, st - 24, 16, 7, "#d8d2b8", rx=1))
+    return defs, b
+
+
 def _mk_verge(i, D, seed):
     @layer(f"verge{i}", f"Grünstreifen & Büsche am Straßenrand {i}/3", D, world=True, group="Stadt")
     def _v(c):
@@ -981,7 +1163,16 @@ for _i, (_D, _seed) in enumerate(((12300, 41), (11000, 43), (9800, 47)), 1):
 def _sign(c):
     b = []
     b.append(ground([(430, c.hh), (300, 260), (190, 110), (140, 70), (240, 48), (400, 40), (600, 36),
-                     (c.hw + 5, 30)], c.hh, "#23382f"))
+                     (c.hw + 5, 30)], c.hh, "#1c2e28"))
+    rng = random.Random(53)
+    for yb, h0, h1, x0, x1 in ((40, 22, 48, 470, 960), (62, 30, 70, 330, 960), (110, 45, 100, 240, 960),
+                               (170, 60, 140, 300, 960), (250, 80, 190, 370, 960)):
+        x = x0 + rng.uniform(0, 12)
+        while x < x1:
+            h = rng.uniform(h0, h1)
+            if not (245 < x < 465 and yb < 60):
+                b.append(poly(fir(x, yb + rng.uniform(-3, 3), h, h * 0.38, 5, rng), "#1d3129"))
+            x += rng.uniform(12, 26) * (1 + yb / 200)
     wood, cream = "#5b3b27", "#e3d3ae"
     g = []
     g.append(rect(262, -2, 7, 48, "#3b2616"))
@@ -996,6 +1187,21 @@ def _sign(c):
     g.append(text(385, -11, "TWIN PEAKS", 17, cream, serif, 700, 'letter-spacing="0.6"'))
     g.append(text(385, 0.5, "POPULATION 51,201", 6.2, cream, serif, 400, 'letter-spacing="0.8"'))
     b.append(f'<g transform="translate(355,46) scale(0.75) translate(-355,-46)">{"".join(g)}</g>')
+    return "", b
+
+
+@layer("ghostwood", "Holzschild 'Ghostwood National Forest'", 4500, px=7680, group="Wald")
+def _ghostwood(c):
+    wood, dark, cream = "#4a3020", "#2c1c12", "#e3d3ae"
+    b = [rect(-372, 214, 7, 40, dark), rect(-275, 214, 7, 40, dark)]
+    b.append(rect(-392, 172, 142, 46, wood, rx=4))
+    b.append(rect(-392, 172, 142, 6, "#5b3b27", rx=3))
+    b.append(rect(-388, 176, 134, 38, "none", rx=3, extra=f'stroke="{cream}" stroke-width="1"'))
+    b.append(poly(fir(-374, 207, 24, 10, 4), cream))
+    b.append(poly(fir(-268, 207, 24, 10, 4), cream))
+    serif = 'Liberation Serif, serif'
+    b.append(text(-321, 196, "GHOSTWOOD", 13.5, cream, serif, 700, 'letter-spacing="0.8"'))
+    b.append(text(-321, 208, "NATIONAL FOREST", 6.6, cream, serif, 400, 'letter-spacing="1"'))
     return "", b
 
 
@@ -1178,10 +1384,12 @@ def _fg(c):
     owl = [path(f"M {ox - 24} {oy} C {ox - 30} {oy - 40} {ox - 22} {oy - 66} {ox - 14} {oy - 74} "
                 f"L {ox - 16} {oy - 84} L {ox - 5} {oy - 77} L {ox + 5} {oy - 77} L {ox + 16} {oy - 84} "
                 f"L {ox + 14} {oy - 74} C {ox + 22} {oy - 66} {ox + 30} {oy - 40} {ox + 24} {oy} Z", col),
-           poly([(ox - 6, oy - 2), (ox - 2, oy + 22), (ox + 2, oy - 2)], col),
-           circ(ox - 8, oy - 60, 4.2, "#e8b54a"), circ(ox + 8, oy - 60, 4.2, "#e8b54a"),
-           circ(ox - 8, oy - 60, 1.8, "#050e0b"), circ(ox + 8, oy - 60, 1.8, "#050e0b")]
-    b.append(f'<g transform="translate({ox},{oy}) scale(0.8) translate({-ox},{-oy})">' + ''.join(owl) + '</g>')
+           poly([(ox - 6, oy - 2), (ox - 2, oy + 22), (ox + 2, oy - 2)], col)]
+    eyes = [circ(ox - 8, oy - 60, 4.2, "#e8b54a"), circ(ox + 8, oy - 60, 4.2, "#e8b54a"),
+            circ(ox - 8, oy - 60, 1.8, "#050e0b"), circ(ox + 8, oy - 60, 1.8, "#050e0b")]
+    grp = f'<g transform="translate({ox},{oy}) scale(0.8) translate({-ox},{-oy})">'
+    b.append(grp + ''.join(owl) + '</g>')
+    b.append(part("owl_eyes", "Augen der Eule", grp + ''.join(eyes) + '</g>'))
     # Farne unten
     def fern(x0, y0, length, ang, side):
         d = []
@@ -1205,35 +1413,117 @@ def _fg(c):
 
 
 # --------------------------------------------------------------------------- write
+def define_anims():
+    T = 51.0
+    anim("sawmill", "smoke", "x", [[0, 0], [T, 214]])
+    anim("sawmill", "smoke", "y", [[0, 0], [T, -85]])
+    anim("clouds", None, "x", [[0, 0], [T, 450]])
+    anim("fog", None, "x", [[0, 0], [T, -70]])
+    anim("fog_front", None, "x", [[0, 0], [T, 25]])
+    anim("roadhouse", "neon", "opacity", flicker(1, 0, T, 0.35), "hold")
+    anim("street", "neon_pie", "opacity", flicker(2, 0, T, 0.45), "hold")
+    anim("proscenium", "neon", "opacity", flicker(3, 0, T, 0.3), "hold")
+    anim("trafficlight", "red", "opacity", [[0, 100], [12, 0], [21, 100]], "hold")
+    anim("trafficlight", "green", "opacity", [[0, 0], [12, 100], [19, 0]], "hold")
+    anim("trafficlight", "yellow", "opacity", [[0, 0], [19, 100], [21, 0]], "hold")
+    anim("lodge_lamp", "glow", "opacity", flicker(4, 30, T, 0.8, low=(5, 45)), "hold")
+    anim("lodge_beam", "beam", "opacity", flicker(8, 0, T, 0.5, low=(45, 75), dur=(0.1, 0.4)), "hold")
+    anim("room_tables_far", "candles", "opacity", flicker(5, 0, T, 1.5, low=(55, 85), dur=(0.08, 0.25)), "hold")
+    anim("room_tables_near", "candles", "opacity", flicker(6, 0, T, 1.5, low=(55, 85), dur=(0.08, 0.25)), "hold")
+    anim("room_lamps", "glow", "opacity", flicker(7, 0, T, 0.4, low=(40, 75)), "hold")
+    a_keys = [[t, 100 if i % 2 == 0 else 15] for i, t in enumerate(range(0, 52, 2))]
+    anim("stage_beams", "a", "opacity", a_keys)
+    anim("stage_beams", "b", "opacity", [[t, 115 - v] for t, v in a_keys])
+    anim("stage_curtain", "left", "x", [[0, 0], [42, 0], [45, -95]])
+    anim("stage_curtain", "right", "x", [[0, 0], [42, 0], [45, 95]])
+    anim("foreground", "owl_eyes", "opacity", [[0, 100], [1.1, 0], [1.25, 100], [2.7, 0], [2.85, 100]], "hold")
+    anim("car", None, "z", [[0, 13600], [T, 13600 - 180 * T]])
+    anim("logtruck", None, "z", [[0, 9000], [T, 9000 + 120 * T]])
+
+
+def write_svg(path_, L, c, defs, body):
+    pw = L["px"]
+    ph = pw * 9 // 16
+    if L["dy"]:
+        body = f'<g transform="translate(0,{n(L["dy"])})">{body}</g>'
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" '
+           f'viewBox="{n(-c.hw)} {n(-c.hh)} {n(2 * c.hw)} {n(2 * c.hh)}">'
+           f'<title>{L["title"]}</title><defs>{defs}</defs>{body}</svg>')
+    with open(os.path.join(ROOT, path_), "w") as fh:
+        fh.write(svg)
+
+
+def entry(L, fname, dir_, title, render, svg_dir):
+    pw = L["px"]
+    Wworld = 2 * KX * (L["D"] - L["ref"])
+    render.append(dict(svg=f"{svg_dir}/{fname}.svg", png=f"{dir_}/{fname}.png", px_w=pw, px_h=pw * 9 // 16))
+    return dict(file=fname, dir=dir_, key=L["key"], title=title, group=L["group"], D=L["D"], ref=L["ref"],
+                px_w=pw, px_h=pw * 9 // 16, world_w=Wworld, ae_z=L["D"] - F, ae_scale=100 * Wworld / pw)
+
+
 def main():
-    os.makedirs(SVG_DIR, exist_ok=True)
-    for f_ in os.listdir(SVG_DIR):
-        os.remove(os.path.join(SVG_DIR, f_))
-    ordered = sorted(LAYERS, key=lambda L: -L["D"])
+    global MODE, _PARTS
+    dirs = ["svg", "svg_anim", "svg_variante", "png", "png_anim", "png_variante"]
+    for d in dirs:
+        os.makedirs(os.path.join(ROOT, d), exist_ok=True)
+        for f_ in os.listdir(os.path.join(ROOT, d)):
+            os.remove(os.path.join(ROOT, d, f_))
+    define_anims()
+    base = [L for L in LAYERS if L["variant"] is None]
+    ordered = sorted(base, key=lambda L: -L["D"])
+    num = {L["key"]: i for i, L in enumerate(ordered, 1)}
+    render = []
     manifest = dict(F=F, camera=dict(start=0.0, window_plane=DW, room_view=C_ROOM, curtain_plane=CURT_D,
-                                     end=CEND), layers=[])
-    for i, L in enumerate(ordered, 1):
+                                     end=CEND), layers=[], variants=[], anim_layers=[], render=render)
+    # 1) statische Fassung
+    MODE = "static"
+    for L in ordered:
+        c = Ctx(L)
+        defs, body = L["build"](c)
+        fname = f"{num[L['key']]:02d}_{L['key']}"
+        write_svg(f"svg/{fname}.svg", L, c, defs, "".join(body))
+        manifest["layers"].append(entry(L, fname, "png", L["title"], render, "svg"))
+    # 2) Variante Dämmerung
+    for L in [L for L in LAYERS if L["variant"] == "daemmerung"]:
+        c = Ctx(L)
+        defs, body = L["build"](c)
+        fname = f"{num[L['key']]:02d}_{L['key']}_daemmerung"
+        write_svg(f"svg_variante/{fname}.svg", L, c, defs, "".join(body))
+        e = entry(L, fname, "png_variante", L["title"], render, "svg_variante")
+        e["replaces"] = f"{num[L['key']]:02d}_{L['key']}"
+        manifest["variants"].append(e)
+    # 3) animierte Fassung: bewegliche Teile als eigene Ebenen
+    MODE = "anim"
+    for L in ordered:
+        _PARTS = []
         c = Ctx(L)
         defs, body = L["build"](c)
         body = "".join(body)
-        if L["dy"]:
-            body = f'<g transform="translate(0,{n(L["dy"])})">{body}</g>'
-        pw = L["px"]
-        ph = pw * 9 // 16
-        fname = f"{i:02d}_{L['key']}"
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" '
-               f'viewBox="{n(-c.hw)} {n(-c.hh)} {n(2 * c.hw)} {n(2 * c.hh)}">'
-               f'<title>{L["title"]}</title><defs>{defs}</defs>{body}</svg>')
-        with open(os.path.join(SVG_DIR, fname + ".svg"), "w") as fh:
-            fh.write(svg)
-        Wworld = 2 * KX * (L["D"] - L["ref"])
-        manifest["layers"].append(dict(
-            file=fname, key=L["key"], title=L["title"], group=L["group"], D=L["D"], ref=L["ref"],
-            px_w=pw, px_h=ph, world_w=Wworld,
-            ae_z=L["D"] - F, ae_scale=100 * Wworld / pw))
+        fname = f"{num[L['key']]:02d}_{L['key']}"
+        if _PARTS:
+            if body.strip():
+                write_svg(f"svg_anim/{fname}.svg", L, c, defs, body)
+                e = entry(L, fname, "png_anim", L["title"], render, "svg_anim")
+            else:
+                e = None
+        else:
+            e = dict(next(x for x in manifest["layers"] if x["file"] == fname))
+        if e:
+            e["tracks"] = ANIM.get((L["key"], None), [])
+            manifest["anim_layers"].append(e)
+        for P in _PARTS:
+            pf = f"{fname}__{P['key']}"
+            write_svg(f"svg_anim/{pf}.svg", L, c, defs, P["svg"])
+            e2 = entry(L, pf, "png_anim", P["title"], render, "svg_anim")
+            e2["part"] = P["key"]
+            e2["group"] = "Animierte Teile"
+            e2["tracks"] = ANIM.get((L["key"], P["key"]), [])
+            manifest["anim_layers"].append(e2)
+    MODE = "static"
     with open(os.path.join(ROOT, "manifest.json"), "w") as fh:
         json.dump(manifest, fh, indent=1, ensure_ascii=False)
-    print(f"{len(ordered)} Ebenen geschrieben")
+    print(f"{len(manifest['layers'])} Ebenen statisch, {len(manifest['anim_layers'])} Ebenen animiert, "
+          f"{len(manifest['variants'])} Varianten-Ebenen, {len(render)} Dateien zu rendern")
 
 
 if __name__ == "__main__":
