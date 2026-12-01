@@ -160,7 +160,7 @@ def make_planets():
     rgb, a = sphere(size, R, jupiter_map(), L, tilt=np.radians(3), term=(-0.04, 0.16), limb=0.45,
                     atmo='#f2d8b4', atmo_w=0.018)
     save_rgba('05_jupiter.png', rgb, a)
-    for kind, fname in [('ganymede', '03_mond_ganymed.png'), ('europa', '04_mond_europa.png'), ('io', '06_mond_io.png')]:
+    for kind, fname in [('ganymede', '03_mond_ganymed.png'), ('europa', '04_mond_europa.png'), ('io', '07_mond_io.png')]:
         rgb, a = sphere(600, 285, moon_map(kind), L, term=(-0.02, 0.06), limb=0.25)
         save_rgba(fname, rgb, a)
 
@@ -228,31 +228,28 @@ def milkyway():
 
 
 def monolith():
-    fw, fh, side, top, mg = 1100, 2475, 92, 44, 24
-    w, h = mg + side + fw + mg, mg + top + fh + mg
+    """1:4:9 slab seen straight on. Large file, because the camera flies into it until it fills the frame."""
+    fw, fh, mg = 2400, 5400, 10
+    w, h = fw + 2 * mg, fh + 2 * mg
     C = Cv(w, h)
     X, Y = C.grid()
-    x0, y0 = mg + side, mg + top
-    x1, y1 = x0 + fw, y0 + fh
-    sidep = [(x0, y0), (x0, y1), (x0 - side, y1 - 30), (x0 - side, y0 - top)]
-    topp = [(x0, y0), (x1, y0), (x1 - side, y0 - top), (x0 - side, y0 - top)]
-    front = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    ms = polymask(h, w, [sidep])
-    C.over(lerp(hexc('#15151b'), hexc('#09090c'), (Y - y0) / fh), ms)
-    mt = polymask(h, w, [topp])
-    C.over(lerp(hexc('#3c3c46'), hexc('#7a7a86'), np.clip((Y - (y0 - top)) / top, 0, 1)), mt)
-    mf = polymask(h, w, [front])
-    v = (Y - y0) / fh
-    u = (X - x0) / fw
-    sheen = np.exp(-((u - 0.30 - v * 0.25) / 0.10) ** 2) * 0.05 + np.exp(-((u - 0.72 + v * 0.1) / 0.05) ** 2) * 0.025
-    fc = lerp(hexc('#0e0e13'), hexc("#020203"), np.clip(v, 0, 1) ** 0.7) + sheen[..., None] * hexc('#c8c4d8')
-    C.over(fc, mf)
+    u, v = (X - mg) / fw, np.clip((Y - mg) / fh, 0, 1)
+    m = polymask(h, w, [[(mg, mg), (mg + fw, mg), (mg + fw, mg + fh), (mg, mg + fh)]])
+    # deep black with a faint glossy sheen (reflections of Jupiter and the sun)
+    sheen = (np.exp(-((u - 0.30 - v * 0.22) / 0.10) ** 2) * 0.045
+             + np.exp(-((u - 0.74 + v * 0.08) / 0.045) ** 2) * 0.022)
+    warm = np.exp(-((v - 0.55) / 0.35) ** 2) * np.exp(-((u - 0.5) / 0.4) ** 2) * 0.018
+    fc = lerp(hexc('#101015'), hexc('#020203'), v ** 0.7) + sheen[..., None] * hexc('#c8c4d8') + warm[..., None] * hexc('#e0a070')
+    fc = fc * (0.97 + 0.03 * fbm(h, w, 400, 400, 3, 77))[..., None]
+    C.over(fc, m)
+    # thin edge highlights: top edge lit by the sun above, sides very faint
     edge = np.zeros((h, w), f32)
-    cv2.line(edge, (x0 * 4, y0 * 4), (x1 * 4, y0 * 4), 1.0, 5, cv2.LINE_AA, 2)
-    cv2.line(edge, ((x0 - side) * 4, (y0 - top) * 4), (x0 * 4, y0 * 4), 0.6, 4, cv2.LINE_AA, 2)
-    cv2.line(edge, (x0 * 4, y0 * 4), (x0 * 4, y1 * 4), 0.35, 4, cv2.LINE_AA, 2)
-    C.over(color(h, w, '#b4b4c2'), np.clip(cv2.GaussianBlur(edge, (0, 0), 1.0) * 1.2, 0, 1) * np.maximum(ms, np.maximum(mf, mt)))
-    C.save('07_monolith.png', fill=hexc('#050506'))
+    cv2.line(edge, (mg * 4, mg * 4), ((mg + fw) * 4, mg * 4), 1.0, 4 * 10, cv2.LINE_AA, 2)
+    for x in (mg, mg + fw):
+        cv2.line(edge, (x * 4, mg * 4), (x * 4, (mg + fh) * 4), 0.30, 4 * 8, cv2.LINE_AA, 2)
+    edge = cv2.GaussianBlur(edge, (0, 0), 3) * ss(1.0, 0.0, v * 1.3 + 0.0) ** 0.5
+    C.over(color(h, w, '#b4b4c2'), np.clip(edge * 1.3, 0, 1) * m)
+    C.save('06_monolith.png', fill=hexc('#050506'))
 
 
 # ----------------------------------------------------------------------------- ship (8K)

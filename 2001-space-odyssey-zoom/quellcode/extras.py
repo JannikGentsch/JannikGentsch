@@ -26,10 +26,10 @@ def jsx(rows):
     arr = ',\n'.join(
         f'        ["{r["name"]}", "{r["fn"]}", {"true" if r["D"] is None else "false"}, {r["x"]:.1f}, {r["y"]:.1f}, {r["z"]:.1f}, {r["s"]:.3f}]'
         for r in rows)
-    expr = (f'// Kamerafahrt in die Tiefe – Jupiter wird gleichmaessig (exponentiell) groesser\\n'
-            f'var dauer = {S.DUR:g};      // Sekunden\\n'
-            f'var D = {S.D_TARGET:g};     // Abstand Kamera -> Jupiter\\n'
-            f'var zoomEnde = {S.ZOOM_END:g};    // Endvergroesserung von Jupiter\\n'
+    expr = (f'// Kamerafahrt in den Monolithen – er wird gleichmaessig (exponentiell) groesser\\n'
+            f'var dauer = {S.T_MOVE:g};      // Sekunden Fahrt\\n'
+            f'var D = {S.D_TARGET:g};     // Abstand Kamera -> Monolith\\n'
+            f'var zoomEnde = {S.ZOOM_END:g};    // Endvergroesserung des Monolithen\\n'
             f'var t = clamp(time / dauer, 0, 1);\\n'
             f'var e = t * t * (3 - 2 * t);   // ease in / ease out\\n'
             f'var c = D * (1 - Math.pow(zoomEnde, -e));\\n'

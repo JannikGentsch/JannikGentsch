@@ -13,8 +13,8 @@
         ["Ganymed", "03_mond_ganymed.png", false, 960.0, -2496.0, 19333.3, 46.749],
         ["Europa", "04_mond_europa.png", false, 960.0, -1312.5, 16333.3, 30.875],
         ["Jupiter", "05_jupiter.png", false, 960.0, 540.0, 13333.3, 36.000],
-        ["Io", "06_mond_io.png", false, 960.0, -325.8, 12133.3, 27.750],
-        ["Monolith", "07_monolith.png", false, 1673.8, 904.5, 10833.3, 29.582],
+        ["Monolith", "06_monolith.png", false, 960.0, 540.0, 12333.3, 11.416],
+        ["Io", "07_mond_io.png", false, 960.0, -325.8, 12133.3, 27.750],
         ["Raumschiff", "08_raumschiff.png", false, 960.0, 540.0, 3833.3, 60.937],
         ["Raumstation", "09_raumstation_rad.png", false, 960.0, 540.0, 1533.3, 39.375],
         ["Innenraum + HAL", "10_innenraum_fenster_hal.png", false, 960.0, 540.0, 0.0, 33.333],
@@ -43,7 +43,7 @@
     cam.property("ADBE Camera Options Group").property("ADBE Camera Zoom").setValue(2666.7);
     var pos = cam.property("ADBE Transform Group").property("ADBE Position");
     pos.setValue([960, 540, -2666.7]);
-    pos.expression = "// Kamerafahrt in die Tiefe – Jupiter wird gleichmaessig (exponentiell) groesser\nvar dauer = 16;      // Sekunden\nvar D = 16000;     // Abstand Kamera -> Jupiter\nvar zoomEnde = 9;    // Endvergroesserung von Jupiter\nvar t = clamp(time / dauer, 0, 1);\nvar e = t * t * (3 - 2 * t);   // ease in / ease out\nvar c = D * (1 - Math.pow(zoomEnde, -e));\n[960, 540, -2666.7 + c]";
+    pos.expression = "// Kamerafahrt in den Monolithen – er wird gleichmaessig (exponentiell) groesser\nvar dauer = 15;      // Sekunden Fahrt\nvar D = 15000;     // Abstand Kamera -> Monolith\nvar zoomEnde = 44;    // Endvergroesserung des Monolithen\nvar t = clamp(time / dauer, 0, 1);\nvar e = t * t * (3 - 2 * t);   // ease in / ease out\nvar c = D * (1 - Math.pow(zoomEnde, -e));\n[960, 540, -2666.7 + c]";
     comp.motionBlur = true;
     comp.openInViewer();
     app.endUndoGroup();
