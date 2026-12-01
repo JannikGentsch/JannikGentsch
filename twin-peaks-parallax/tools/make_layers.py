@@ -2,35 +2,71 @@
 """
 Twin Peaks – Depth Parallax: Ebenen-Generator.
 
-Alle Ebenen werden in EINEM gemeinsamen 3D-Raum definiert, der exakt der
-After-Effects-Kamera entspricht (Comp 1920x1080, Kamera-Preset 50 mm,
-Zoom = 2666,67 px). Jede Ebene ist eine flache Karte in Tiefe D (Abstand
-zur Startposition der Kamera). Daraus ergeben sich Z-Position und Skalierung
-für AE automatisch (siehe manifest.json / README).
+Alle Ebenen liegen in EINEM gemeinsamen 3D-Raum, der exakt der After-Effects-Kamera
+entspricht (Comp 1920x1080, Kamera-Preset 50 mm, Zoom = 2666,67 px). Jede Ebene ist eine
+flache Karte in Tiefe D (Abstand zur Startposition der Kamera). Daraus ergeben sich
+Z-Position und Skalierung für AE automatisch (manifest.json / README).
+
+Ablauf der Fahrt:  Wald -> Stadt -> Fenster des Roadhouse (Portal 1)
+                   -> Saal mit Tischen & Bühne -> Spalt im Bühnenvorhang (Portal 2)
+                   -> Black Lodge
+
+Portal-Prinzip: Alles hinter einem Portal (Öffnung mit halber Größe Ox, Oy) wird genau so groß
+angelegt, dass es (a) durch die Öffnung aus jeder Kameraposition lückenlos zu sehen ist und
+(b) nach dem Durchfliegen das Bild füllt:  halbe Breite = max(Ox + 0,36·δ, 16/9·(Oy + 0,2025·δ)),
+δ = Abstand hinter dem Portal. Die Wand um das Portal ist größer und verdeckt den Rest.
 
 Begriffe
-  D    Tiefe der Ebene (Weltkoordinate entlang der Kameraachse, Start-Kamera = 0)
+  D    Tiefe der Ebene (Start-Kamera = 0)
   ref  Kameraposition, an der die Leinwand der Ebene GENAU das Bild füllt
-  cd   Kameraposition, aus der die Ebene "gezeichnet" wird (Design-Pixel = Bildpixel 1920x1080)
-
-Ausgabe: svg/*.svg + manifest.json
+  cd   Kameraposition, aus der die Ebene gezeichnet wird (Pixel-Ebenen: Design-px = Bild-px)
+  world-Ebenen werden direkt in Welt-Einheiten gezeichnet.
 """
 import json
 import math
 import os
 import random
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SVG_DIR = os.path.join(ROOT, "svg")
 
-F = 8000 / 3            # AE 50-mm-Kamera bei 1920 px Breite -> Zoom 2666,67 px
-DW = 16000.0            # Ebene des roten Fensters (Portal in die Black Lodge)
-WIN_HW, WIN_HH = 200.0, 112.5   # halbe Fenstergröße in Welt-Einheiten (16:9)
-R = DW - WIN_HW * F / 960       # Kameraposition, an der das Fenster das Bild füllt
-CEND = DW + 40          # Endposition der Kamera (in der Lodge)
-EYE = 100.0             # Augenhöhe der Kamera über dem Lodge-Boden
-STREET = 450.0          # Augenhöhe der Kamera über der Straße der Stadt
+F = 8000 / 3                 # AE 50-mm-Kamera bei 1920 px Breite -> Zoom 2666,67 px
+KX, KY = 960 / F, 540 / F    # halbe Bildbreite/-höhe pro Einheit Abstand
+
+# --- Stadt / Roadhouse --------------------------------------------------------------
+STREET = 90.0                # Kamerahöhe über der Straße
+ROAD_HALF = 90.0             # halbe Straßenbreite
+DW = 16000.0                 # Fassade + Fenster des Roadhouse (Portal 1)
+WIN = (100.0, 40.0)          # halbe Fenstergröße
+EYE_IN = 60.0                # Kamerahöhe über dem Saalboden
+C_ROOM = DW + 40             # Kamera-Standpunkt "Blick in den Saal" (Design-Ansicht)
+PROS_D = DW + 480            # Bühnenportal (Wand mit Bühnenöffnung)
+PROS_O = (120.0, 70.0)       # halbe Bühnenöffnung (oben -70, unten +28)
+DECK_Y = 28.0                # Bühnenboden unter Augenhöhe
+CURT_D = DW + 550            # Lametta-Vorhang mit Spalt (Portal 2)
+SLIT_O = (22.0, 55.0)
+
+# --- Black Lodge (maßstäblich verkleinert, Boden = Bühnenboden) -------------------------
+LS = 0.28
+LEYE = DECK_Y                # = 100 * LS
+
+
+def LD(old):
+    """Lodge-Tiefe aus dem ursprünglichen Lodge-Entwurf (Fenster bei 16000)."""
+    return CURT_D + LS * (old - 16000)
+
+
+CEND = LD(16040)             # Endposition der Kamera
+PORTALS = [(DW, WIN), (PROS_D, PROS_O), (CURT_D, SLIT_O)]
+
+
+def cw(delta, O):
+    return max(O[0] + KX * delta, 16 / 9 * (O[1] + KY * delta))
+
+
+def interior_hw(D):
+    """Halbe Leinwandbreite (Welt) einer Ebene hinter den Portalen."""
+    return min(cw(D - P, O) for P, O in PORTALS if D > P)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -63,6 +99,11 @@ def ell(x, y, rx, ry, fill, extra=""):
 
 def path(d, fill, extra=""):
     return f'<path d="{d}" fill="{fill}" {extra}/>'
+
+
+def text(x, y, s, size, fill, family="Inter Display, Inter, sans-serif", weight=800, extra=""):
+    return (f'<text x="{n(x)}" y="{n(y)}" font-family="{family}" font-weight="{weight}" '
+            f'font-size="{n(size)}" text-anchor="middle" fill="{fill}" {extra}>{s}</text>')
 
 
 def lerp(a, b, t):
@@ -112,24 +153,65 @@ def radial(gid, color, op0, op1=0.0):
             f'<stop offset="1" stop-color="{color}" stop-opacity="{op1}"/></radialGradient>')
 
 
-def road(c, y_from, col, dash="#bfae74", dash_op=0.55, half=300.0, cam=0.0):
-    """Straße auf Bodenhöhe STREET. Ränder laufen durch den Fluchtpunkt (Bildmitte) ->
-    auf jeder Ebene und aus jeder Kameraposition perspektivisch korrekt."""
-    k = half / STREET
-    y1 = c.hh + 5
+def road(c, y_from, col, dash="#bfae74", dash_op=0.55, ppu=1.0):
+    """Straße auf Bodenhöhe STREET. Die Ränder laufen durch den Fluchtpunkt (Bildmitte) ->
+    auf jeder Ebene und aus jeder Kameraposition perspektivisch korrekt.
+    ppu = Bildpixel (Startansicht) pro Zeichen-Einheit der Ebene."""
+    k = ROAD_HALF / STREET
+    y1 = c.hh * 1.02
     out = [poly([(-k * y_from, y_from), (k * y_from, y_from), (k * y1, y1), (-k * y1, y1)], col)]
-    kd = 5.0 / STREET
-    Ld = 140.0
-    z_far = STREET * F / y_from
-    z_near = STREET * F / y1
+    kd = 1.4 / STREET
+    Ld = 32.0
+    z_far = STREET * F / (y_from * ppu)
+    z_near = STREET * F / (y1 * ppu)
     i = int(z_near // Ld)
     while i * Ld < z_far:
         za, zb = max(i * Ld, z_near), min(i * Ld + Ld * 0.45, z_far)
         if zb > za:
-            ya, yb = STREET * F / za, STREET * F / zb
+            ya, yb = STREET * F / za / ppu, STREET * F / zb / ppu
             out.append(poly([(-kd * yb, yb), (kd * yb, yb), (kd * ya, ya), (-kd * ya, ya)], dash,
                             f'opacity="{dash_op}"'))
         i += 1
+    return out
+
+
+def sidewalk(c, y_from, col="#2b3337"):
+    """Gehwege links/rechts der Straße (ebenfalls fluchtpunkt-korrekt)."""
+    y1 = c.hh * 1.02
+    k1, k2 = ROAD_HALF / STREET, (ROAD_HALF + 45) / STREET
+    out = []
+    for s_ in (-1, 1):
+        out.append(poly([(s_ * k1 * y_from, y_from), (s_ * k2 * y_from, y_from), (s_ * k2 * y1, y1),
+                         (s_ * k1 * y1, y1)], col))
+        out.append(poly([(s_ * k1 * y_from, y_from), (s_ * (k1 + 0.04) * y_from, y_from),
+                         (s_ * (k1 + 0.04) * y1, y1), (s_ * k1 * y1, y1)], "#3c464a"))
+    return out
+
+
+# --- Wald: Baumreihen, die Straße und Blick auf die Stadt frei lassen -------------------
+CLEAR = [(-235, 235, 18), (245, 465, 26)]   # (x0, x1, minimale Baumspitze y) in Startansicht
+
+
+def tree_rows(rng, col, rows, ground_y=None, n_t=5):
+    """rows: (y_base, h_min, h_max, gap_min, gap_max, x0, x1). Bäume stehen nur dort, wo der
+    Boden (ground_y(x)) höher liegt als ihr Fuß."""
+    out = []
+    k = ROAD_HALF / STREET
+    for yb, hmin, hmax, g0, g1, x0, x1 in sorted(rows):
+        x = x0 + rng.uniform(0, g1)
+        while x < x1:
+            h = rng.uniform(hmin, hmax)
+            w = h * rng.uniform(0.34, 0.42)
+            y = yb + rng.uniform(-3, 3)
+            ok = abs(x) - w / 2 > k * y + 6 and (ground_y is None or ground_y(x) <= y + 2)
+            if ok:
+                for zx0, zx1, ytop in CLEAR:
+                    if x + w / 2 > zx0 and x - w / 2 < zx1 and y - h < ytop:
+                        h = y - ytop
+                        w = h * 0.4
+                if h >= 7:
+                    out.append(poly(fir(x, y + 2, h, w, n_t, rng), col))
+            x += rng.uniform(g0, g1)
     return out
 
 
@@ -137,9 +219,15 @@ def road(c, y_from, col, dash="#bfae74", dash_op=0.55, half=300.0, cam=0.0):
 LAYERS = []
 
 
-def layer(key, title, D, ref=0.0, cd=0.0, px=3840, group=""):
+def layer(key, title, D, ref=0.0, cd=None, px=3840, group="", hw=None, world=False, dy=0.0):
+    if hw is not None:
+        ref = D - hw / KX
+    if cd is None:
+        cd = ref
+
     def deco(fn):
-        LAYERS.append(dict(key=key, title=title, D=D, ref=ref, cd=cd, px=px, build=fn, group=group))
+        LAYERS.append(dict(key=key, title=title, D=D, ref=ref, cd=cd, px=px, build=fn,
+                           group=group, world=world, dy=dy))
         return fn
     return deco
 
@@ -147,13 +235,16 @@ def layer(key, title, D, ref=0.0, cd=0.0, px=3840, group=""):
 class Ctx:
     def __init__(self, L):
         self.D, self.ref, self.cd = L["D"], L["ref"], L["cd"]
-        k = (self.D - self.ref) / (self.D - self.cd)
-        self.k = k
-        self.hw, self.hh = 960 * k, 540 * k
+        if L["world"]:
+            self.hw, self.hh = KX * (self.D - self.ref), KY * (self.D - self.ref)
+        else:
+            k = (self.D - self.ref) / (self.D - self.cd)
+            self.hw, self.hh = 960 * k, 540 * k
 
     def ypx(self, world_y):
         """Welt-y (an dieser Tiefe) -> Design-Pixel."""
         return world_y * F / (self.D - self.cd)
+
 
 
 # =========================================================================== HINTERGRUND
@@ -174,7 +265,7 @@ def _sky(c):
     return defs, b
 
 
-@layer("mountains", "Berge – die zwei Gipfel", 40000, group="Hintergrund")
+@layer("mountains", "Berge – die zwei Gipfel", 40000, group="Hintergrund", dy=-10)
 def _mountains(c):
     lit, shade, side = "#4b6c69", "#36524f", "#42625f"
     snow_l, snow_s = "#e2e9e4", "#b3c3be"
@@ -225,7 +316,7 @@ def _clouds(c):
     return "", b
 
 
-@layer("ridge", "Ferne Waldkante", 24000, group="Hintergrund")
+@layer("ridge", "Ferne Waldkante", 24000, group="Hintergrund", dy=-20)
 def _ridge(c):
     rng = random.Random(4)
     col = "#587671"
@@ -242,7 +333,7 @@ def _ridge(c):
     return "", b
 
 
-@layer("greatnorthern", "Klippe, Wasserfall & Hotel 'Great Northern'", 20000, group="Hintergrund")
+@layer("greatnorthern", "Klippe, Wasserfall & Hotel 'Great Northern'", 20000, group="Hintergrund", dy=-32)
 def _gn(c):
     rng = random.Random(5)
     b = []
@@ -272,7 +363,7 @@ def _gn(c):
     return "", b
 
 
-@layer("sawmill", "Sägewerk mit Rauch", 19000, group="Hintergrund")
+@layer("sawmill", "Sägewerk mit Rauch", 19000, group="Hintergrund", dy=-36)
 def _saw(c):
     rng = random.Random(6)
     b = []
@@ -299,10 +390,27 @@ def _saw(c):
     return "", b
 
 
+# =========================================================================== PERSPEKTIV-BÖDEN
+def band(c, lo, hi, eye, cam, nearest=False, world=True):
+    """Bodenstreifen [lo, hi] (Tiefen) in Bild-px aus Kamera cam. Liefert Umrechnung u
+    (Ebenen-Einheit pro px), Leinwand in px, y_top / y_bot in px."""
+    u = (c.D - cam) / F if world else 1.0
+    hwp, hhp = c.hw / u, c.hh / u
+    y_top = eye * F / (hi - cam) - 2
+    if nearest:
+        lo = cam + eye * F / (hhp + 4)
+    y_bot = eye * F / (lo - cam) + (0 if nearest else 3)
+    return u, hwp, hhp, y_top, y_bot
+
+
+def wrap(u, els):
+    return f'<g transform="scale({u:.6f})">{"".join(els)}</g>'
+
+
 # =========================================================================== BLACK LODGE
-# (liegt HINTER dem roten Fenster und ist immer von der Fassade verdeckt)
-def lodge(key, title, D, px=3840):
-    return layer(key, title, D, ref=R, cd=CEND, px=px, group="Black Lodge")
+def lodge(key, title, old, px=3840):
+    D = LD(old)
+    return layer(key, title, D, hw=interior_hw(D), cd=CEND, px=px, group="Black Lodge")
 
 
 @lodge("lodge_back", "Lodge – Rückwand: roter Vorhang", 17200)
@@ -311,7 +419,7 @@ def _lback(c):
         '<radialGradient id="vig" cx="0" cy="-60" r="1500" gradientUnits="userSpaceOnUse">'
         '<stop offset="0.35" stop-color="#000" stop-opacity="0"/>'
         '<stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>')
-    floor_y = c.ypx(EYE)
+    floor_y = c.ypx(LEYE)
     hem = [(-c.hw, floor_y + 34)]
     x = -c.hw
     i = 0
@@ -325,39 +433,33 @@ def _lback(c):
     return defs, b
 
 
-def floor_strip(c, lo, hi, nearest=False):
-    """Zickzack-Boden (schwarz/weiß) in Perspektive, für Tiefenbereich [lo, hi]."""
-    S, A, P = 44.0, 22.0, 50.0
+def zigzag_floor(c, lo, hi, nearest=False):
+    """Zickzack-Boden (schwarz/weiß) in Perspektive, Tiefenbereich [lo, hi]."""
+    S, A, P = 44.0 * LS, 22.0 * LS, 50.0 * LS
     cream, black = "#e9e2d4", "#121012"
-    y_top = EYE * F / (hi - CEND) - 2
-    if nearest:
-        lo = CEND + EYE * F / (c.hh + 4)
-    y_bot = EYE * F / (lo - CEND) + (0 if nearest else 3)
-    b = [rect(-c.hw - 5, y_top, 2 * c.hw + 10, y_bot - y_top, cream)]
+    _, hwp, hhp, y_top, y_bot = band(c, lo, hi, LEYE, CEND, nearest, world=False)
+    b = [rect(-hwp - 5, y_top, 2 * hwp + 10, y_bot - y_top, cream)]
 
-    def tri(u):
-        return 4 * abs(u - math.floor(u + 0.5)) - 1
+    def tri(v):
+        return 4 * abs(v - math.floor(v + 0.5)) - 1
 
-    xmax = (c.hw + 10) * (hi - CEND) / F + P
+    xmax = (hwp + 10) * (hi - CEND) / F + P
     step = P / 16
     xs = [-xmax + i * step for i in range(int(2 * xmax / step) + 2)]
-    Z0 = CEND
-    k0 = int(math.floor((lo - A - Z0) / S)) - 1
-    k1 = int(math.ceil((hi + A - Z0) / S)) + 1
-
-    hi_c = CEND + EYE * F / y_top
-    lo_c = CEND + EYE * F / y_bot
+    hi_c = CEND + LEYE * F / y_top
+    lo_c = CEND + LEYE * F / y_bot
+    k0 = int(math.floor((lo_c - A - CEND) / S)) - 1
+    k1 = int(math.ceil((hi_c + A - CEND) / S)) + 1
 
     def proj(X, z):
         z = min(max(z, lo_c), hi_c)
         d = z - CEND
-        return (X * F / d, EYE * F / d)
+        return (X * F / d, LEYE * F / d)
     for k in range(k0, k1):
         if k % 2:
             continue
-        zk = lambda X: Z0 + k * S + A * tri(X / P)
-        zk1 = lambda X: Z0 + (k + 1) * S + A * tri(X / P)
-        # komplett außerhalb?
+        zk = lambda X: CEND + k * S + A * tri(X / P)
+        zk1 = lambda X: CEND + (k + 1) * S + A * tri(X / P)
         if all(zk1(X) <= lo_c for X in xs) or all(zk(X) >= hi_c for X in xs):
             continue
         upper = [proj(X, zk1(X)) for X in xs]
@@ -366,24 +468,24 @@ def floor_strip(c, lo, hi, nearest=False):
     return b
 
 
-FLOOR = [16450, 16650, 16760, 16900, 17050, 17200]
+LFLOOR = [16450, 16650, 16760, 16900, 17050, 17200]
 
 
-def _mk_floor(i):
-    lo, hi = FLOOR[i], FLOOR[i + 1]
+def _mk_lfloor(i):
+    lo, hi = LFLOOR[i], LFLOOR[i + 1]
 
-    @lodge(f"lodge_floor{i + 1}", f"Lodge – Zickzack-Boden {i + 1}/5", lo)
+    @lodge(f"lodge_floor{i + 1}", f"Lodge – Zickzack-Boden {i + 1}/5", lo, px=7680 if i < 2 else 3840)
     def _f(c, lo=lo, hi=hi, i=i):
-        return "", floor_strip(c, lo, hi, nearest=(i == 0))
+        return "", zigzag_floor(c, LD(lo), LD(hi), nearest=(i == 0))
 
 
 for _i in reversed(range(5)):
-    _mk_floor(_i)
+    _mk_lfloor(_i)
 
 
 @lodge("lodge_venus", "Lodge – Venus-Statue", 16897)
 def _venus(c):
-    base = EYE * F / (16900 - CEND)
+    base = LEYE * F / (LD(16900) - CEND)
     cx = 560
     ped_h = 105
     pt = base - ped_h
@@ -414,7 +516,7 @@ def _venus(c):
 
 @lodge("lodge_lamp", "Lodge – Stehlampe", 16757)
 def _lamp(c):
-    base = EYE * F / (16760 - CEND)
+    base = LEYE * F / (LD(16760) - CEND)
     x = -600
     defs = radial("glow", "#ffcf8a", 0.38) + radial("sh", "#000", 0.45)
     b = [circ(x, -215, 330, "url(#glow)"), ell(x, base, 60, 8, "url(#sh)")]
@@ -426,21 +528,21 @@ def _lamp(c):
     return defs, b
 
 
-@lodge("lodge_chairs", "Lodge – zwei Sessel", 16647)
+@lodge("lodge_chairs", "Lodge – zwei Sessel", 16647, px=7680)
 def _chairs(c):
-    base = EYE * F / (16650 - CEND)
+    base = LEYE * F / (LD(16650) - CEND)
     defs = radial("sh", "#000", 0.5)
     b = []
     for cx in (-360, 360):
         b.append(ell(cx, base - 2, 175, 16, "url(#sh)"))
         g = []
         rim = 'stroke="#7a1f22" stroke-opacity="0.55" stroke-width="3"'
-        g.append(rect(-140, -335, 280, 230, "#241514", rx=46, extra=rim))           # Rückenlehne
-        g.append(rect(-160, -330, 54, 120, "#2b1917", rx=26))                        # Ohren
+        g.append(rect(-140, -335, 280, 230, "#241514", rx=46, extra=rim))
+        g.append(rect(-160, -330, 54, 120, "#2b1917", rx=26))
         g.append(rect(106, -330, 54, 120, "#2b1917", rx=26))
-        g.append(rect(-120, -140, 240, 64, "#4a2c26", rx=16, extra=rim))            # Sitz
-        g.append(rect(-150, -82, 300, 62, "#1f1211", rx=10))                         # Sockel
-        g.append(rect(-165, -205, 70, 185, "#2e1b19", rx=32, extra=rim))            # Armlehnen
+        g.append(rect(-120, -140, 240, 64, "#4a2c26", rx=16, extra=rim))
+        g.append(rect(-150, -82, 300, 62, "#1f1211", rx=10))
+        g.append(rect(-165, -205, 70, 185, "#2e1b19", rx=32, extra=rim))
         g.append(rect(95, -205, 70, 185, "#2e1b19", rx=32, extra=rim))
         g.append(rect(-140, -22, 14, 22, "#0e0808"))
         g.append(rect(126, -22, 14, 22, "#0e0808"))
@@ -448,7 +550,7 @@ def _chairs(c):
     return defs, b
 
 
-@lodge("lodge_drapes", "Lodge – Vorhänge vorne (Rahmung)", 16400)
+@lodge("lodge_drapes", "Lodge – Vorhänge vorne (Rahmung)", 16400, px=7680)
 def _drapes(c):
     defs = pleat_grad("pl", 120) + pleat_grad("pv", 80, dark="#3e0408", mid="#86101a", hi="#b91f29")
     W, H = c.hw, c.hh
@@ -459,229 +561,466 @@ def _drapes(c):
     b = [path(left, "url(#pl)"), path(right, "url(#pl)")]
     b.append(path(left, "#000", 'opacity="0.18"'))
     b.append(path(right, "#000", 'opacity="0.18"'))
-    # Volant oben mit Bögen
-    sw = []
-    x = W + 5
     d = f"M {n(-W - 5)} {n(-H - 5)} L {n(W + 5)} {n(-H - 5)} L {n(W + 5)} -560 "
-    nsw = 7
+    nsw = max(7, int(2 * W / 520))
     span = (2 * W + 10) / nsw
     for i in range(nsw):
         x0 = W + 5 - i * span
         x1 = x0 - span
         d += f"Q {n((x0 + x1) / 2)} -380 {n(x1)} -560 "
-    d += "Z"
-    b.append(path(d, "url(#pv)"))
-    return defs, b
-
-
-@layer("window_curtains", "Rote Vorhänge im Fenster", DW + 15, ref=R, cd=R, px=3840, group="Black Lodge")
-def _wcurt(c):
-    defs = pleat_grad("pl", 90) + pleat_grad("pv", 60, dark="#3e0408", mid="#86101a", hi="#b91f29")
-    W, H = c.hw + 5, c.hh + 5
-    left = f"M {n(-W)} {n(-H)} L -165 {n(-H)} C -175 -150 -205 250 -250 {n(H)} L {n(-W)} {n(H)} Z"
-    right = f"M {n(W)} {n(-H)} L 165 {n(-H)} C 175 -150 205 250 250 {n(H)} L {n(W)} {n(H)} Z"
-    b = [path(left, "url(#pl)"), path(right, "url(#pl)")]
-    d = f"M {n(-W)} {n(-H)} L {n(W)} {n(-H)} L {n(W)} -470 "
-    nsw = 5
-    span = 2 * W / nsw
-    for i in range(nsw):
-        x0 = W - i * span
-        d += f"Q {n(x0 - span / 2)} -380 {n(x0 - span)} -470 "
     b.append(path(d + "Z", "url(#pv)"))
     return defs, b
 
 
-# =========================================================================== STADT
-@layer("roadhouse", "Roadhouse mit rotem Fenster (Portal)", DW,
-       ref=DW - (2750 / 540) * (DW - R), cd=R, px=7680, group="Stadt")
-def _roadhouse(c):
-    # Design-Pixel: 1 px = 0,2083 Welt-Einheiten; Fensteröffnung = ±960 x ±540
-    FW, top, bot = 3600, -2450, 2300
-    defs = ('<linearGradient id="fac" x1="0" y1="-2500" x2="0" y2="2300" gradientUnits="userSpaceOnUse">'
-            '<stop offset="0" stop-color="#2a201c"/><stop offset="1" stop-color="#3b2b25"/></linearGradient>'
-            '<radialGradient id="spill" cx="0" cy="0" r="2700" gradientUnits="userSpaceOnUse">'
-            '<stop offset="0" stop-color="#d0182c" stop-opacity="0.5"/>'
-            '<stop offset="1" stop-color="#d0182c" stop-opacity="0"/></radialGradient>'
-            + radial("lampglow", "#ffd28c", 0.55)
-            + blur_filter("neonblur", 38)
-            + f'<clipPath id="facclip"><path d="M {-FW} {top} H {FW} V {bot} H {-FW} Z '
-              f'M -960 -540 V 540 H 960 V -540 Z" clip-rule="evenodd"/></clipPath>')
-    hole = f"M {-FW} {top} H {FW} V {bot} H {-FW} Z M -960 -540 V 540 H 960 V -540 Z"
-    b = [path(hole, "url(#fac)", 'fill-rule="evenodd"'),
-         path(hole, "url(#spill)", 'fill-rule="evenodd"')]
-    lines = "".join(rect(x, top, 10, bot - top, "#000", extra='opacity="0.2"')
-                    for x in range(-FW + 90, FW, 180))
-    b.append(f'<g clip-path="url(#facclip)">{lines}</g>')
-    # Dachkante
-    b.append(rect(-FW - 110, -2688, 2 * FW + 220, 250, "#1d1613"))
-    b.append(rect(-FW - 110, -2460, 2 * FW + 220, 22, "#120d0b"))
-    # Fensterrahmen
-    frame = "M -1060 -640 H 1060 V 640 H -1060 Z M -960 -540 V 540 H 960 V -540 Z"
-    b.append(path(frame, "#d6c9ad", 'fill-rule="evenodd"'))
-    b.append(rect(-1180, 640, 2360, 90, "#c4b597"))
-    b.append(rect(-1180, 730, 2360, 30, "#000", extra='opacity="0.35"'))
-    # Neon-Schriftzug
-    txt = ('font-family="Inter Display, Inter, sans-serif" font-weight="800" font-size="560" '
-           'text-anchor="middle" letter-spacing="30"')
-    b.append(f'<text x="0" y="-1500" {txt} fill="none" stroke="#ff2d55" stroke-width="70" '
-             f'opacity="0.75" filter="url(#neonblur)">ROADHOUSE</text>')
-    b.append(f'<text x="0" y="-1500" {txt} fill="#ffe3ea" stroke="#ff4d6d" stroke-width="16">ROADHOUSE</text>')
-    # Tür links + Lampe
-    b.append(circ(-2750, 850, 650, "url(#lampglow)"))
-    b.append(rect(-3120, 1000, 740, 1300, "#1a1210"))
-    b.append(rect(-3040, 1080, 580, 1220, "#4a2f22"))
-    b.append(rect(-2900, 1180, 300, 260, "#f0c06a", extra='opacity="0.85"'))
-    b.append(rect(-2800, 830, 100, 60, "#ffe2a8"))
-    # kleines Fenster rechts
-    b.append(rect(2060, -440, 900, 760, "#d6c9ad"))
-    b.append(rect(2120, -380, 780, 640, "#6b4a2a"))
-    b.append(rect(2120, -380, 780, 640, "#f0c06a", extra='opacity="0.35"'))
-    b.append(rect(2500, -380, 20, 640, "#d6c9ad"))
-    b.append(rect(2120, -70, 780, 20, "#d6c9ad"))
+# =========================================================================== ROADHOUSE INNEN
+def inner(key, title, D, px=3840):
+    return layer(key, title, D, hw=interior_hw(D), world=True, px=px, group="Roadhouse innen")
+
+
+@inner("stage_curtain", "Bühne – Lametta-Vorhang mit Spalt (Portal zur Lodge)", CURT_D, px=7680)
+def _curtain(c):
+    W, H = c.hw + 2, c.hh + 2
+    defs = ('<linearGradient id="tin" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="2.6" y2="0" '
+            'spreadMethod="repeat"><stop offset="0" stop-color="#7c828c"/><stop offset="0.3" '
+            'stop-color="#d9dde3"/><stop offset="0.45" stop-color="#f4f6f8"/><stop offset="0.6" '
+            'stop-color="#aeb3bb"/><stop offset="1" stop-color="#7c828c"/></linearGradient>'
+            '<radialGradient id="spot" cx="0" cy="-8" r="80" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0" stop-color="#fff6e0" stop-opacity="0.35"/>'
+            '<stop offset="1" stop-color="#1a1020" stop-opacity="0.55"/></radialGradient>')
+    slit = "M -3 -55 C -7 -20 -15 4 -22 28 L 22 28 C 15 4 7 -20 3 -55 Z"
+    full = f"M {n(-W)} {n(-H)} H {n(W)} V {n(H)} H {n(-W)} Z {slit}"
+    b = [path(full, "url(#tin)", 'fill-rule="evenodd"'),
+         path(full, "url(#spot)", 'fill-rule="evenodd"')]
+    # Falten-Schatten am Spalt
+    b.append(path("M -3 -55 C -7 -20 -15 4 -22 28 L -30 28 C -20 4 -10 -20 -5 -55 Z", "#000", 'opacity="0.3"'))
+    b.append(path("M 3 -55 C 7 -20 15 4 22 28 L 30 28 C 20 4 10 -20 5 -55 Z", "#000", 'opacity="0.3"'))
     return defs, b
 
 
-@layer("town_ground", "Straße vor dem Roadhouse", DW - 10, group="Stadt")
+def deck_band(c, lo, hi, spot=False):
+    u, hwp, hhp, yt, yb = band(c, lo, hi, DECK_Y, C_ROOM)
+    els = [rect(-hwp - 5, yt, 2 * hwp + 10, yb - yt, "#3b2619")]
+    z = PROS_D
+    while z < CURT_D + 6:
+        y = DECK_Y * F / (z - C_ROOM)
+        if yt - 1 < y < yb + 1:
+            els.append(rect(-hwp - 5, y - 0.9, 2 * hwp + 10, 1.8, "#24160e"))
+        z += 6
+    if spot:
+        yc = DECK_Y * F / (CURT_D - 8 - C_ROOM)
+        els.append(ell(0, yc, 60 * F / (CURT_D - C_ROOM), 14, "#fff1d0", 'opacity="0.22"'))
+    return wrap(u, els)
+
+
+@inner("stage_deck2", "Bühne – Boden hinten", DW + 520)
+def _deck2(c):
+    return "", [deck_band(c, DW + 520, CURT_D, spot=True)]
+
+
+@inner("stage_mic", "Bühne – Mikrofon & Lichtkegel", DW + 517)
+def _mic(c):
+    base = DECK_Y * (c.D - C_ROOM) / (DW + 520 - C_ROOM)
+    x = -32
+    b = [poly([(-14, -c.hh - 2), (14, -c.hh - 2), (48, base), (-48, base)], "#fff3d6", 'opacity="0.07"'),
+         ell(x, base, 6, 1.1, "#0c0a0a"),
+         rect(x - 0.6, -24, 1.2, base + 24, "#0f0c0c"),
+         f'<line x1="{x}" y1="-22" x2="{x + 6}" y2="-27" stroke="#0f0c0c" stroke-width="1"/>',
+         rect(x + 5, -30, 3.2, 6, "#2c2c30", rx=1.6)]
+    return "", b
+
+
+@inner("stage_deck1", "Bühne – Boden vorne", DW + 485)
+def _deck1(c):
+    return "", [deck_band(c, PROS_D, DW + 520)]
+
+
+@inner("proscenium", "Saal – Bühnenwand mit Bühnenöffnung", PROS_D, px=7680)
+def _pros(c):
+    W, H = c.hw + 2, c.hh + 2
+    ox, top, bot = PROS_O[0], -PROS_O[1], DECK_Y
+    hole = f"M {-ox} {top} V {bot} H {ox} V {top} Z"
+    defs = (blur_filter("nb", 1.6) + radial("sl", "#fff1c9", 0.6)
+            + '<linearGradient id="wall" x1="0" y1="-160" x2="0" y2="160" gradientUnits="userSpaceOnUse">'
+              '<stop offset="0" stop-color="#0f0a0a"/><stop offset="1" stop-color="#22130f"/></linearGradient>')
+    b = [path(f"M {n(-W)} {n(-H)} H {n(W)} V {n(H)} H {n(-W)} Z {hole}", "url(#wall)", 'fill-rule="evenodd"')]
+    x = -W
+    while x < W:
+        b.append(rect(x, -H, 1.2, 2 * H, "#2a1a16", extra='opacity="0.6"'))
+        x += 16
+    b.append(path(f"M {-ox - 14} {top - 14} H {ox + 14} V {bot} H {-ox - 14} Z {hole}", "#5e1a20",
+                  'fill-rule="evenodd"'))
+    b.append(rect(-ox - 1.5, top - 1.5, 2 * ox + 3, bot - top + 1.5, "none",
+                  extra='stroke="#b08a4a" stroke-width="1.4"'))
+    b.append(rect(-ox - 14, top - 14, 2 * ox + 28, bot - top + 14, "none",
+                  extra='stroke="#b08a4a" stroke-width="1"'))
+    for lx in range(-100, 101, 25):
+        b.append(circ(lx, top - 7, 9, "url(#sl)"))
+        b.append(circ(lx, top - 7, 2.6, "#fff1c9"))
+    # Bühnenkante (Frontseite des Podests) bis zum Saalboden
+    b.append(rect(-ox - 14, bot, 2 * ox + 28, EYE_IN - bot + 2, "#2a1a12"))
+    b.append(rect(-ox - 14, bot, 2 * ox + 28, 2.4, "#6b4630"))
+    b.append(rect(-ox - 14, EYE_IN - 3, 2 * ox + 28, 5, "#120b08"))
+    # Lautsprecher
+    for s in (-1, 1):
+        sx = s * (ox + 33)
+        b.append(rect(sx - 16, -24, 32, EYE_IN + 24, "#0b0808", rx=2))
+        b.append(circ(sx, -10, 7, "#1d1716"))
+        b.append(circ(sx, 14, 11, "#1d1716"))
+        b.append(circ(sx, 14, 4, "#2c2422"))
+    # Neon über der Bühne
+    neon = 'letter-spacing="1.5"'
+    b.append(text(0, top - 26, "BANG BANG BAR", 15, "none",
+                  extra=f'stroke="#38c6ff" stroke-width="2.4" opacity="0.8" filter="url(#nb)" {neon}'))
+    b.append(text(0, top - 26, "BANG BANG BAR", 15, "#e6f8ff", extra=f'stroke="#5ad1ff" stroke-width="0.5" {neon}'))
+    return defs, b
+
+
+def plank_floor(c, lo, hi, nearest=False):
+    u, hwp, hhp, yt, yb = band(c, lo, hi, EYE_IN, C_ROOM, nearest)
+    els = [rect(-hwp - 5, yt, 2 * hwp + 10, yb - yt, "#36221a")]
+    PW = 14.0
+    Xmax = (hwp + 10) * EYE_IN / yt
+    j = -int(Xmax / PW) - 1
+    while j * PW < Xmax:
+        if j % 2:
+            X0, X1 = j * PW, (j + 1) * PW
+            els.append(poly([(X0 * yt / EYE_IN, yt), (X1 * yt / EYE_IN, yt),
+                             (X1 * yb / EYE_IN, yb), (X0 * yb / EYE_IN, yb)], "#41291e"))
+        j += 1
+    return wrap(u, els)
+
+
+def tables(c, xs, z_floor):
+    base = EYE_IN * (c.D - C_ROOM) / (z_floor - C_ROOM)
+    defs = radial("cg", "#ff4a3a", 0.55) + radial("sh", "#000", 0.45)
+    b = []
+    for x in xs:
+        b.append(ell(x, base, 34, 3, "url(#sh)"))
+        for s in (-1, 1):
+            cx = x + s * 23
+            bx = cx + s * 6.5
+            b.append(rect(cx - 7, base - 17, 14, 2.4, "#2a1a13"))
+            b.append(rect(cx - 6, base - 17, 1.4, 17, "#1c110c"))
+            b.append(rect(cx + 4.6, base - 17, 1.4, 17, "#1c110c"))
+            b.append(rect(bx - 1, base - 35, 2, 19, "#2a1a13", rx=1))
+        b.append(rect(x - 1.3, base - 27, 2.6, 27, "#1c110c"))
+        b.append(ell(x, base - 0.6, 7, 1.3, "#1c110c"))
+        b.append(rect(x - 17, base - 28.5, 34, 2.2, "#3a2519"))
+        b.append(ell(x, base - 28.5, 17, 2.2, "#5a3a2a"))
+        b.append(circ(x, base - 32, 9, "url(#cg)"))
+        b.append(rect(x - 1.4, base - 34, 2.8, 4, "#e2362f", rx=1))
+    return defs, b
+
+
+@inner("room_floor3", "Saal – Holzboden hinten", DW + 400)
+def _rf3(c):
+    return "", [plank_floor(c, DW + 400, PROS_D)]
+
+
+@inner("room_tables_far", "Saal – Tische & Stühle hinten", DW + 397)
+def _tf(c):
+    return tables(c, [-245, -150, -55, 55, 150, 245], DW + 400)
+
+
+@inner("room_floor2", "Saal – Holzboden Mitte", DW + 330)
+def _rf2(c):
+    return "", [plank_floor(c, DW + 330, DW + 400)]
+
+
+@inner("room_tables_near", "Saal – Tische & Stühle vorne", DW + 327)
+def _tn(c):
+    return tables(c, [-200, -98, 98, 200], DW + 330)
+
+
+@inner("room_lamps", "Saal – Hängelampen", DW + 230)
+def _lamps(c):
+    defs = radial("lg", "#ffbf5e", 0.45)
+    b = []
+    for x in (-130, -45, 45, 130):
+        b.append(rect(x - 0.3, -c.hh - 2, 0.6, c.hh - 38, "#0b0807"))
+        b.append(poly([(x - 18, 60), (x + 18, 60), (x + 8, -31), (x - 8, -31)], "#ffcf8a", 'opacity="0.05"'))
+        b.append(circ(x, -30, 24, "url(#lg)"))
+        b.append(poly([(x - 8, -31), (x + 8, -31), (x + 4, -40), (x - 4, -40)], "#b8842c"))
+        b.append(ell(x, -31, 8, 1.2, "#ffe7b0"))
+    return defs, b
+
+
+@inner("room_floor1", "Saal – Holzboden vorne", DW + 150)
+def _rf1(c):
+    return "", [plank_floor(c, DW + 150, DW + 330, nearest=True)]
+
+
+# =========================================================================== STADT
+@layer("roadhouse", "Roadhouse mit Fenster (Portal 1)", DW, hw=364.4, world=True, px=7680, group="Stadt")
+def _roadhouse(c):
+    FW, top, bot = 300, -170, 130
+    wx, wy = WIN
+    hole = f"M {-FW} {top} H {FW} V {bot} H {-FW} Z M {-wx} {-wy} V {wy} H {wx} V {-wy} Z"
+    defs = ('<linearGradient id="fac" x1="0" y1="-190" x2="0" y2="130" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0" stop-color="#2a201c"/><stop offset="1" stop-color="#3b2b25"/></linearGradient>'
+            '<radialGradient id="spill" cx="0" cy="0" r="330" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0" stop-color="#d0182c" stop-opacity="0.45"/>'
+            '<stop offset="1" stop-color="#d0182c" stop-opacity="0"/></radialGradient>'
+            + radial("lampglow", "#ffd28c", 0.55) + blur_filter("neonblur", 3.2)
+            + f'<clipPath id="facclip"><path d="{hole}" clip-rule="evenodd"/></clipPath>')
+    b = [path(hole, "url(#fac)", 'fill-rule="evenodd"'), path(hole, "url(#spill)", 'fill-rule="evenodd"')]
+    lines = "".join(rect(x, top, 0.9, bot - top, "#000", extra='opacity="0.2"') for x in range(-FW + 6, FW, 12))
+    b.append(f'<g clip-path="url(#facclip)">{lines}</g>')
+    b.append(rect(-FW - 12, top - 18, 2 * FW + 24, 20, "#1d1613"))
+    b.append(rect(-FW - 12, top, 2 * FW + 24, 2.5, "#120d0b"))
+    b.append(path(f"M {-wx - 8} {-wy - 8} H {wx + 8} V {wy + 8} H {-wx - 8} Z "
+                  f"M {-wx} {-wy} V {wy} H {wx} V {-wy} Z", "#d6c9ad", 'fill-rule="evenodd"'))
+    b.append(rect(-wx - 16, wy + 8, 2 * wx + 32, 6, "#c4b597"))
+    b.append(rect(-wx - 16, wy + 14, 2 * wx + 32, 2.5, "#000", extra='opacity="0.35"'))
+    ts = 'letter-spacing="2.5"'
+    b.append(text(0, -78, "ROADHOUSE", 44, "none",
+                  extra=f'stroke="#ff2d55" stroke-width="6" opacity="0.75" filter="url(#neonblur)" {ts}'))
+    b.append(text(0, -78, "ROADHOUSE", 44, "#ffe3ea", extra=f'stroke="#ff4d6d" stroke-width="1.4" {ts}'))
+    # Sockel, Tür, Treppe
+    b.append(rect(-FW, EYE_IN, 2 * FW, bot - EYE_IN, "#2a2523"))
+    b.append(rect(-FW, EYE_IN, 2 * FW, 2, "#3a3431"))
+    b.append(circ(-230, -28, 55, "url(#lampglow)"))
+    b.append(rect(-262, -14, 64, EYE_IN + 14, "#1a1210"))
+    b.append(rect(-256, -8, 52, EYE_IN + 8, "#4a2f22"))
+    b.append(rect(-244, 0, 28, 20, "#f0c06a", extra='opacity="0.85"'))
+    b.append(rect(-236, -31, 12, 6, "#ffe2a8"))
+    for i, (w, col) in enumerate([(80, "#3b3532"), (92, "#35302d"), (104, "#2f2a28")]):
+        b.append(rect(-230 - w / 2, EYE_IN + 2 + i * 9.5, w, 10, col))
+    b.append(rect(170, -60, 90, 72, "#d6c9ad"))
+    b.append(rect(176, -54, 78, 60, "#6b4a2a"))
+    b.append(rect(176, -54, 78, 60, "#f0c06a", extra='opacity="0.35"'))
+    b.append(rect(214, -54, 2, 60, "#d6c9ad"))
+    b.append(rect(176, -25, 78, 2, "#d6c9ad"))
+    return defs, b
+
+
+@layer("town_ground", "Straße vor dem Roadhouse", DW - 10, world=True, group="Stadt")
 def _tground(c):
-    y = c.ypx(STREET)
-    return "", [rect(-c.hw, y, 2 * c.hw, c.hh - y, "#1c2326")] + road(c, y, "#262d30", dash_op=0.7)
+    return "", [rect(-c.hw, STREET, 2 * c.hw, c.hh - STREET, "#1c2326")] + sidewalk(c, STREET) + \
+        road(c, STREET, "#262d30", dash_op=0.7, ppu=F / c.D)
 
 
-@layer("street", "Straßenzeile: Diner, Häuser, Wasserturm", 14500, px=7680, group="Stadt")
+@layer("street", "Straßenzeile: Diner, Häuser, Wasserturm", 14500, world=True, px=7680, group="Stadt")
 def _street(c):
     rng = random.Random(9)
-    st = c.ypx(STREET)       # 82,8 px
+    st = STREET
     win, dark = "#f2c46d", "#1b2627"
     b = []
-    # Häuser links
-    houses_l = [(-c.hw - 10, -820, 18, "#243133"), (-820, -700, 34, "#2b393b"), (-700, -560, 8, "#223032")]
-    houses_r = [(160, 330, 28, "#2a3839"), (330, 500, -4, "#223031"), (500, 600, 40, "#283637"),
-                (780, c.hw + 10, 22, "#243233")]
-    for x0, x1, top, col in houses_l + houses_r:
-        b.append(rect(x0, top, x1 - x0, st - top + 2, col))
-        b.append(rect(x0 - 2, top - 3, x1 - x0 + 4, 4, "#182224"))
-        for yy in range(int(top) + 8, int(st) - 12, 12):
-            xx = x0 + 6
-            while xx < x1 - 9:
-                b.append(rect(xx, yy, 5, 6, win if rng.random() < 0.45 else dark))
-                xx += 12
+    blds = [(-5400, -3800, -120, "#243133"), (-3800, -2900, -210, "#2b393b"), (-2900, -2000, -60, "#223032"),
+            (-2000, -1150, -150, "#283637"), (400, 1000, -140, "#2a3839"), (1000, 1650, -260, "#223031"),
+            (1650, 2050, -90, "#283637"), (2700, 3600, -170, "#243233"), (3600, 5400, -100, "#223032")]
+    for x0, x1, top, col in blds:
+        b.append(rect(x0, top, x1 - x0, st - top + 5, col))
+        b.append(rect(x0 - 8, top - 12, x1 - x0 + 16, 14, "#182224"))
+        yy = top + 26
+        while yy < st - 40:
+            xx = x0 + 22
+            while xx < x1 - 40:
+                b.append(rect(xx, yy, 22, 28, win if rng.random() < 0.45 else dark))
+                xx += 52
+            yy += 54
     # Double R Diner
-    dx0, dx1 = -540, -160
-    b.append(rect(dx0, 46, dx1 - dx0, st - 46 + 2, "#2f3c3e"))
-    b.append(rect(dx0 - 6, 41, dx1 - dx0 + 12, 6, "#1c2627"))
-    b.append(rect(dx0 + 14, 56, dx1 - dx0 - 28, 15, win))
-    for xx in range(dx0 + 14, dx1 - 14, 22):
-        b.append(rect(xx, 56, 2, 15, "#2f3c3e"))
-    b.append(rect(-232, 58, 20, st - 58, "#1a1210"))
-    b.append(rect(-302, 4, 3, 38, "#141c1d"))
-    b.append(rect(-350, -18, 100, 24, "#e8e0cf", rx=4))
-    b.append(rect(-346, -14, 92, 16, "#c8202a", rx=3))
-    b.append('<text x="-300" y="-2.3" font-family="Inter Display, Inter, sans-serif" font-weight="800" '
-             'font-size="11.5" text-anchor="middle" fill="#fff3e0" letter-spacing="0.6">DOUBLE R</text>')
+    b.append(rect(-1150, -40, 750, st + 45, "#2f3c3e"))
+    b.append(rect(-1170, -56, 790, 18, "#1c2627"))
+    b.append(rect(-1110, -12, 620, 46, win))
+    for xx in range(-1110, -490, 62):
+        b.append(rect(xx, -12, 6, 46, "#2f3c3e"))
+    b.append(rect(-470, 4, 46, st - 4, "#1a1210"))
+    b.append(rect(-805, -118, 10, 64, "#141c1d"))
+    b.append(rect(-905, -178, 200, 64, "#e8e0cf", rx=10))
+    b.append(rect(-893, -166, 176, 40, "#c8202a", rx=7))
+    b.append(text(-805, -137, "DOUBLE R", 27, "#fff3e0", extra='letter-spacing="1.5"'))
     # Wasserturm
-    tx = 690
-    for lx in (-30, -10, 10, 30):
-        b.append(f'<line x1="{tx + lx * 0.6}" y1="10" x2="{tx + lx * 1.15}" y2="{n(st)}" '
-                 f'stroke="#1a2425" stroke-width="2.4"/>')
-    b.append(f'<line x1="{tx - 30}" y1="45" x2="{tx + 30}" y2="45" stroke="#1a2425" stroke-width="1.6"/>')
-    b.append(rect(tx - 38, -44, 76, 56, "#2f3e40", rx=5))
-    b.append(poly([(tx - 42, -44), (tx, -66), (tx + 42, -44)], "#243234"))
-    b.append('<text x="690" y="-12" font-family="Inter Display, Inter, sans-serif" font-weight="800" '
-             'font-size="9" text-anchor="middle" fill="#c9d2cf" letter-spacing="0.5">TWIN PEAKS</text>')
+    tx = 2380
+    for lx in (-70, -25, 25, 70):
+        b.append(f'<line x1="{tx + lx * 0.7}" y1="-200" x2="{tx + lx * 1.2}" y2="{st}" '
+                 f'stroke="#1a2425" stroke-width="7"/>')
+    b.append(f'<line x1="{tx - 60}" y1="-40" x2="{tx + 60}" y2="-40" stroke="#1a2425" stroke-width="5"/>')
+    b.append(rect(tx - 90, -335, 180, 140, "#2f3e40", rx=12))
+    b.append(poly([(tx - 98, -335), (tx, -390), (tx + 98, -335)], "#243234"))
+    b.append(text(tx, -255, "TWIN PEAKS", 22, "#c9d2cf", extra='letter-spacing="1"'))
     # Laternen
     defs = radial("lg", "#ffd28c", 0.6)
-    for lx in (-160, 160):
-        b.append(rect(lx - 1, 10, 2, st - 10, "#141c1d"))
-        b.append(circ(lx, 10, 18, "url(#lg)"))
-        b.append(circ(lx, 10, 2.6, "#ffe9b8"))
-    # Straße
+    for lx in (-330, 330):
+        b.append(rect(lx - 3, -150, 6, st + 150, "#141c1d"))
+        b.append(circ(lx, -150, 60, "url(#lg)"))
+        b.append(circ(lx, -150, 8, "#ffe9b8"))
     b.append(rect(-c.hw, st, 2 * c.hw, c.hh - st, "#1a2023"))
-    b.append(rect(-c.hw, st, 2 * c.hw, 1.5, "#2c3438"))
-    b += road(c, st, "#252c2f", dash_op=0.7)
+    b.append(rect(-c.hw, st, 2 * c.hw, 4, "#2c3438"))
+    b += sidewalk(c, st)
+    b += road(c, st, "#252c2f", dash_op=0.7, ppu=F / c.D)
     return defs, b
 
 
-@layer("trafficlight", "Ampel an der Leitung", 13000, px=7680, group="Stadt")
+@layer("trafficlight", "Ampel an der Leitung", 13000, world=True, px=7680, group="Stadt")
 def _traffic(c):
-    st = c.ypx(STREET)
+    st = STREET
     defs = radial("red", "#ff2a2a", 0.55) + radial("redc", "#ff2a2a", 0.9, 0.0)
     wire = "#0b0f10"
     b = []
-    for dy in (0, 9):
-        b.append(f'<path d="M {n(-c.hw - 5)} {-196 + dy} L -620 {-186 + dy} Q 0 {-100 + dy} 620 {-186 + dy} '
-                 f'L {n(c.hw + 5)} {-196 + dy}" fill="none" stroke="{wire}" stroke-width="1.3"/>')
-    for px in (-620, 620):
-        b.append(rect(px - 2.5, -205, 5, st + 205 + 2, "#0d1314"))
-        b.append(rect(px - 22, -192, 44, 3, "#0d1314"))
-    b.append(rect(-0.6, -143, 1.2, 10, wire))
-    b.append(circ(0, -122, 42, "url(#red)"))
-    b.append(rect(-9, -134, 18, 48, "#101213", rx=2.5))
-    b.append(rect(-11, -134, 22, 3, "#0a0b0b"))
-    b.append(circ(0, -122, 5.2, "#ff2e2e"))
-    b.append(circ(0, -122, 10, "url(#redc)"))
-    b.append(circ(0, -109, 5.2, "#2a2d2c"))
-    b.append(circ(0, -96, 5.2, "#2a2d2c"))
+    for dy in (0, 12):
+        b.append(f'<path d="M {n(-c.hw - 5)} {-280 + dy} L -560 {-265 + dy} Q 0 {-199 + dy} 560 {-265 + dy} '
+                 f'L {n(c.hw + 5)} {-280 + dy}" fill="none" stroke="{wire}" stroke-width="2.6"/>')
+    for px_ in (-560, 560):
+        b.append(rect(px_ - 6, -275, 12, st + 280, "#0d1314"))
+        b.append(rect(px_ - 50, -268, 100, 6, "#0d1314"))
+    b.append(rect(-1.2, -232, 2.4, 20, wire))
+    b.append(circ(0, -200, 48, "url(#red)"))
+    b.append(rect(-10, -212, 20, 52, "#101213", rx=3))
+    b.append(rect(-12, -212, 24, 3, "#0a0b0b"))
+    b.append(circ(0, -200, 5.5, "#ff2e2e"))
+    b.append(circ(0, -200, 11, "url(#redc)"))
+    b.append(circ(0, -186, 5.5, "#2a2d2c"))
+    b.append(circ(0, -172, 5.5, "#2a2d2c"))
     return defs, b
+
+
+@layer("roadside_far", "Straßenrand: Zaun, Pick-up, Briefkasten", 12000, world=True, px=7680, group="Stadt")
+def _roadside_far(c):
+    rng = random.Random(31)
+    st = STREET
+    b = []
+    for s_ in (-1, 1):
+        x0 = 150
+        b.append(rect(s_ * x0 if s_ > 0 else -2600, st - 26, 2450, 3, "#6f7a77"))
+        b.append(rect(s_ * x0 if s_ > 0 else -2600, st - 14, 2450, 3, "#6f7a77"))
+        x = x0
+        while x < 2600:
+            b.append(poly([(s_ * x, st), (s_ * x, st - 32), (s_ * (x + 2.5), st - 36), (s_ * (x + 5), st - 32),
+                           (s_ * (x + 5), st)], "#8a9592"))
+            x += 13
+        for _ in range(14):
+            bx = s_ * rng.uniform(170, 2500)
+            b.append(ell(bx, st - 6, rng.uniform(30, 70), rng.uniform(10, 18), "#1d2f2b"))
+    # Pick-up
+    tx = -360
+    b.append(ell(tx, st, 80, 5, "#000", 'opacity="0.35"'))
+    b.append(rect(tx - 75, st - 42, 150, 32, "#5a2d24", rx=6))
+    b.append(rect(tx - 58, st - 70, 62, 32, "#5a2d24", rx=8))
+    b.append(rect(tx - 50, st - 64, 46, 20, "#9fb4b7", rx=4, extra='opacity="0.45"'))
+    b.append(rect(tx - 75, st - 30, 150, 4, "#3d1e18"))
+    for wx_ in (tx - 45, tx + 45):
+        b.append(circ(wx_, st - 9, 11, "#0d0d0d"))
+        b.append(circ(wx_, st - 9, 4.5, "#5b5f60"))
+    # Briefkasten
+    b.append(rect(168, st - 42, 4, 42, "#1c2426"))
+    b.append(rect(158, st - 54, 24, 14, "#3a4a50", rx=6))
+    return "", b
+
+
+@layer("roadside_near", "Straßenrand: Telefonmasten, Bank, Büsche", 10500, world=True, px=7680, group="Stadt")
+def _roadside_near(c):
+    rng = random.Random(37)
+    st = STREET
+    b = []
+    for x in (-2300, -1250, 1250, 2300, -300, 300):
+        b.append(rect(x - 5, -270, 10, st + 270, "#141a1b"))
+        b.append(rect(x - 42, -250, 84, 7, "#141a1b"))
+        b.append(rect(x - 30, -232, 60, 5, "#141a1b"))
+        for ix in (-36, -14, 14, 36):
+            b.append(rect(x + ix - 2, -258, 4, 8, "#3a4446"))
+    # Bank & Mülleimer
+    b.append(rect(-240, st - 22, 64, 5, "#3a2a20"))
+    b.append(rect(-240, st - 40, 64, 4, "#3a2a20"))
+    b.append(rect(-238, st - 17, 4, 17, "#141a1b"))
+    b.append(rect(-182, st - 17, 4, 17, "#141a1b"))
+    b.append(rect(210, st - 30, 20, 30, "#1f2a2c", rx=2))
+    for s_ in (-1, 1):
+        for _ in range(16):
+            bx = s_ * rng.uniform(330, 3600)
+            r = rng.uniform(26, 60)
+            b.append(ell(bx, st - r * 0.4, r, r * 0.55, "#183029"))
+    return "", b
+
+
+def _mk_verge(i, D, seed):
+    @layer(f"verge{i}", f"Grünstreifen & Büsche am Straßenrand {i}/3", D, world=True, group="Stadt")
+    def _v(c):
+        rng = random.Random(seed)
+        st = STREET
+        k2 = (ROAD_HALF + 45) / STREET
+        y1 = c.hh * 1.02
+        col = ["#1d2b26", "#1a2823", "#172521"][i - 1]
+        b = []
+        for s_ in (-1, 1):
+            b.append(poly([(s_ * k2 * st, st), (s_ * (c.hw + 5), st), (s_ * (c.hw + 5), y1), (s_ * k2 * y1, y1)], col))
+            x = k2 * st + 8
+            while x < c.hw:
+                r = rng.uniform(14, 34) * (1 + x / 3000)
+                b.append(ell(s_ * x, st - r * 0.35, r, r * 0.6, "#15241f"))
+                if rng.random() < 0.35:
+                    h = rng.uniform(80, 220) * (1 + x / 2500)
+                    b.append(poly(fir(s_ * x, st + 2, h, h * 0.36, 5, rng), "#132420"))
+                x += rng.uniform(40, 110)
+        return "", b
+
+
+for _i, (_D, _seed) in enumerate(((12300, 41), (11000, 43), (9800, 47)), 1):
+    _mk_verge(_i, _D, _seed)
 
 
 # =========================================================================== WALD
 @layer("sign", "Schild 'Welcome to Twin Peaks'", 9000, px=7680, group="Wald")
 def _sign(c):
     b = []
-    b.append(ground([(430, c.hh), (300, 260), (190, 110), (140, 70), (240, 48), (400, 40), (600, 36), (c.hw + 5, 30)], c.hh, "#23382f"))
+    b.append(ground([(430, c.hh), (300, 260), (190, 110), (140, 70), (240, 48), (400, 40), (600, 36),
+                     (c.hw + 5, 30)], c.hh, "#23382f"))
     wood, cream = "#5b3b27", "#e3d3ae"
-    b.append(rect(262, -2, 7, 48, "#3b2616"))
-    b.append(rect(440, -2, 7, 48, "#3b2616"))
-    b.append(rect(228, -46, 252, 56, wood, rx=3))
-    b.append(rect(233, -41, 242, 46, "none", rx=2, extra=f'stroke="{cream}" stroke-width="1.4"'))
-    b.append(poly([(244, -10), (258, -32), (266, -22), (276, -36), (292, -10)], "#7d9a8f"))
-    b.append(poly([(258, -32), (262, -26), (255, -26)], cream))
-    b.append(poly([(276, -36), (280, -30), (272, -30)], cream))
-    serif = 'font-family="Liberation Serif, serif" text-anchor="middle"'
-    b.append(f'<text x="385" y="-28" {serif} font-size="8.5" letter-spacing="1.2" fill="{cream}">WELCOME TO</text>')
-    b.append(f'<text x="385" y="-11" {serif} font-weight="700" font-size="17" letter-spacing="0.6" fill="{cream}">TWIN PEAKS</text>')
-    b.append(f'<text x="385" y="0.5" {serif} font-size="6.2" letter-spacing="0.8" fill="{cream}">POPULATION 51,201</text>')
+    g = []
+    g.append(rect(262, -2, 7, 48, "#3b2616"))
+    g.append(rect(440, -2, 7, 48, "#3b2616"))
+    g.append(rect(228, -46, 252, 56, wood, rx=3))
+    g.append(rect(233, -41, 242, 46, "none", rx=2, extra=f'stroke="{cream}" stroke-width="1.4"'))
+    g.append(poly([(244, -10), (258, -32), (266, -22), (276, -36), (292, -10)], "#7d9a8f"))
+    g.append(poly([(258, -32), (262, -26), (255, -26)], cream))
+    g.append(poly([(276, -36), (280, -30), (272, -30)], cream))
+    serif = 'Liberation Serif, serif'
+    g.append(text(385, -28, "WELCOME TO", 8.5, cream, serif, 400, 'letter-spacing="1.2"'))
+    g.append(text(385, -11, "TWIN PEAKS", 17, cream, serif, 700, 'letter-spacing="0.6"'))
+    g.append(text(385, 0.5, "POPULATION 51,201", 6.2, cream, serif, 400, 'letter-spacing="0.8"'))
+    b.append(f'<g transform="translate(355,46) scale(0.75) translate(-355,-46)">{"".join(g)}</g>')
     return "", b
 
 
-@layer("forest_band", "Waldhänge links & rechts", 7000, group="Wald")
+@layer("forest_band", "Waldhänge & Baumreihen vor der Stadt", 7000, group="Wald")
 def _fband(c):
     rng = random.Random(11)
     col = "#1f3934"
-    b = []
-    # linke Masse (lässt das Diner frei)
-    base_l = lambda x: -50 + (x + 1000) / 440 * 150
-    x = -c.hw - 20
+    sw = lambda x: 38 + 0.00005 * x * x
+    b = [ground([(-c.hw - 5, sw(-c.hw)), (-600, sw(-600)), (-300, sw(-300)), (0, sw(0)), (300, sw(300)),
+                 (600, sw(600)), (c.hw + 5, sw(c.hw))], c.hh, col)]
+    # linker Hang
+    base_l = lambda x: -50 + (x + 1000) / 440 * 104
     edge = [(-c.hw - 20, base_l(-c.hw - 20))]
-    while x < -575:
-        y = base_l(x)
-        edge.append((x, y))
-        h = rng.uniform(50, 115) * (1 - 0.5 * (x + 1000) / 440)
-        b.append(poly(fir(x, y + 4, h, h * 0.36, 5, rng), col))
-        x += rng.uniform(14, 24)
-    edge += [(-560, 100), (-420, 112)]
+    for off, h0, h1 in ((0, 55, 120), (14, 40, 95)):
+        x = -c.hw - 20 + rng.uniform(0, 8)
+        while x < -575:
+            y = base_l(x) + off
+            if off == 0:
+                edge.append((x, y))
+            h = rng.uniform(h0, h1) * (1 - 0.45 * (x + 1000) / 440)
+            b.append(poly(fir(x, y + 4, h, h * 0.38, 5, rng), col))
+            x += rng.uniform(8, 16)
+    edge += [(-560, sw(-560) + 2)]
     b.append(ground(edge, c.hh, col))
-    # rechte Masse (lässt das Schild frei)
-    base_r = lambda x: 95 - (x - 520) / 480 * 135
-    x = 525
-    edge = [(560, c.hh), (470, 115)]
-    while x < c.hw + 20:
-        y = base_r(x)
-        edge.append((x, y))
-        b.append(poly(fir(x, y + 4, rng.uniform(45, 120), rng.uniform(26, 44), 5, rng), col))
-        x += rng.uniform(14, 26)
+    # rechter Hang (lässt das Schild frei)
+    base_r = lambda x: 51.5 - (x - 520) / 480 * 91.5
+    edge = [(560, c.hh), (500, sw(500) + 2)]
+    for off, h0, h1 in ((0, 50, 125), (14, 40, 95)):
+        x = 525 + rng.uniform(0, 8)
+        while x < c.hw + 20:
+            y = base_r(x) + off
+            if off == 0:
+                edge.append((x, y))
+            h = rng.uniform(h0, h1)
+            b.append(poly(fir(x, y + 4, h, h * 0.38, 5, rng), col))
+            x += rng.uniform(8, 16)
     b.append(ground(edge + [(c.hw + 20, -40)], c.hh, col))
-    # Senke unten mit kleinen Tannen am Rand
-    sw = lambda x: 106 + 0.00004 * x * x
-    for x0, x1 in ((-560, -150), (150, 500)):
-        x = x0
-        while x < x1:
-            h = rng.uniform(14, 34)
-            b.append(poly(fir(x, sw(x) + 3, h, h * 0.4, 4, rng), col))
-            x += rng.uniform(9, 17)
-    b.append(ground([(-c.hw, sw(-c.hw)), (-480, sw(-480)), (0, sw(0)), (480, sw(480)), (c.hw, sw(c.hw))],
-                    c.hh, col))
-    b += road(c, sw(0) + 1, "#2b3a37", dash_op=0.45)
+    b += road(c, sw(0) + 1, "#212d2b", dash_op=0.4)
+    rows = [(44, 14, 30, 6, 12, -960, 960), (54, 18, 40, 6, 12, -960, 960), (66, 24, 52, 7, 13, -960, 960),
+            (80, 30, 64, 7, 14, -960, 960), (96, 36, 78, 8, 15, -960, 960), (116, 44, 92, 9, 17, -960, 960),
+            (138, 52, 108, 10, 18, -960, 960)]
+    b += tree_rows(rng, col, rows, sw)
     return "", b
 
 
@@ -697,20 +1036,56 @@ def _fog(c):
     return defs, b
 
 
+@layer("firs_back", "Tannen hinten (dichte Reihen)", 5000, group="Wald")
+def _firs_back(c):
+    rng = random.Random(23)
+    col = "#1a332e"
+    gy = lambda x: 150 + 0.00006 * x * x
+    b = [ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col)]
+    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    rows = [(160, 40, 110, 8, 16, -960, 960), (182, 50, 140, 9, 18, -960, 960), (190, 180, 330, 16, 30, -960, -470),
+            (190, 180, 330, 16, 30, 470, 960), (208, 60, 170, 10, 20, -960, 960), (238, 70, 210, 11, 22, -960, 960),
+            (272, 80, 240, 13, 24, -960, 960)]
+    b += tree_rows(rng, col, rows, gy, n_t=6)
+    return "", b
+
+
 @layer("firs_mid", "Tannen Mitte", 4000, group="Wald")
 def _firs_mid(c):
     rng = random.Random(13)
     col = "#16302c"
+    gy = lambda x: 318 - 0.00009 * x * x
     b = []
-    for x, by, h, w in [(-940, 250, 560, 170), (-860, 270, 480, 150), (-780, 240, 520, 160),
-                        (-700, 262, 430, 140), (-618, 250, 380, 118)]:
-        b.append(poly(fir(x, by, h, w, 7, rng), col))
-    for x, by, h, w in [(606, 250, 390, 130), (690, 262, 470, 150), (780, 245, 540, 165),
-                        (870, 268, 470, 150), (950, 250, 570, 175)]:
-        b.append(poly(fir(x, by, h, w, 7, rng), col))
-    b.append(ground([(-c.hw - 5, 230), (-560, 250), (-300, 300), (0, 318), (300, 300),
-                     (560, 248), (c.hw + 5, 228)], c.hh, col))
-    b += road(c, 318, "#223230", dash_op=0.4)
+    for x0, x1 in ((-990, -470), (470, 990)):
+        for off in (0, 22):
+            x = x0 + rng.uniform(0, 30)
+            while x < x1:
+                h = rng.uniform(330, 560) - off * 3
+                b.append(poly(fir(x, gy(x) + off + 4, h, h * 0.32, 7, rng), col))
+                x += rng.uniform(34, 64)
+    b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
+    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    rows = [(330, 60, 150, 10, 22, -960, 960), (368, 70, 190, 12, 24, -960, 960), (414, 90, 230, 14, 28, -960, 960)]
+    b += tree_rows(rng, col, rows, gy, n_t=6)
+    return "", b
+
+
+@layer("firs_mid2", "Tannen halbnah", 3200, group="Wald")
+def _firs_mid2(c):
+    rng = random.Random(29)
+    col = "#122a26"
+    gy = lambda x: 410 - 0.00008 * x * x
+    b = []
+    for x0, x1 in ((-1000, -560), (560, 1000)):
+        x = x0 + rng.uniform(0, 30)
+        while x < x1:
+            h = rng.uniform(420, 660)
+            b.append(poly(fir(x, gy(x) + 6, h, h * 0.3, 8, rng), col))
+            x += rng.uniform(50, 90)
+    b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
+    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    rows = [(436, 80, 200, 14, 28, -960, 960), (486, 100, 240, 16, 32, -960, 960)]
+    b += tree_rows(rng, col, rows, gy, n_t=6)
     return "", b
 
 
@@ -719,12 +1094,14 @@ def _firs_near(c):
     rng = random.Random(17)
     col = "#0e221e"
     b = []
-    for x, by, h, w in [(-1040, 600, 1180, 500), (-880, 600, 1000, 400)]:
+    for x, by, h, w in [(-1040, 600, 1180, 500), (-880, 600, 1000, 400), (-730, 600, 780, 300),
+                        (1030, 600, 1220, 520), (880, 600, 940, 380), (720, 600, 700, 270)]:
         b.append(poly(fir(x, by, h, w, 8, rng), col))
-    for x, by, h, w in [(1030, 600, 1220, 520), (800, 600, 760, 300)]:
-        b.append(poly(fir(x, by, h, w, 8, rng), col))
-    b.append(ground([(-c.hw - 5, 420), (-400, 450), (0, 470), (400, 452), (c.hw + 5, 418)], c.hh, col))
-    b += road(c, 470, "#18221f", dash_op=0.3)
+    gy = lambda x: 470 - 0.00005 * x * x
+    b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
+    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    rows = [(490, 60, 170, 18, 36, -960, 960), (530, 80, 210, 22, 40, -960, 960)]
+    b += tree_rows(rng, col, rows, gy, n_t=6)
     return "", b
 
 
@@ -732,9 +1109,9 @@ def _firs_near(c):
 def _fogf(c):
     defs = blur_filter("bl", 22)
     b = ['<g filter="url(#bl)">',
-         ell(-420, 420, 520, 26, "#e6eeea", 'opacity="0.26"'),
-         ell(480, 395, 480, 22, "#e6eeea", 'opacity="0.22"'),
-         ell(0, 470, 700, 30, "#e6eeea", 'opacity="0.2"'),
+         ell(-420, 420, 520, 26, "#e6eeea", 'opacity="0.24"'),
+         ell(480, 395, 480, 22, "#e6eeea", 'opacity="0.2"'),
+         ell(0, 470, 700, 30, "#e6eeea", 'opacity="0.18"'),
          "</g>"]
     return defs, b
 
@@ -785,20 +1162,26 @@ def _fg(c):
 # --------------------------------------------------------------------------- write
 def main():
     os.makedirs(SVG_DIR, exist_ok=True)
+    for f_ in os.listdir(SVG_DIR):
+        os.remove(os.path.join(SVG_DIR, f_))
     ordered = sorted(LAYERS, key=lambda L: -L["D"])
-    manifest = dict(F=F, camera=dict(start=0.0, window_fill=R, window_plane=DW, end=CEND), layers=[])
+    manifest = dict(F=F, camera=dict(start=0.0, window_plane=DW, room_view=C_ROOM, curtain_plane=CURT_D,
+                                     end=CEND), layers=[])
     for i, L in enumerate(ordered, 1):
         c = Ctx(L)
         defs, body = L["build"](c)
+        body = "".join(body)
+        if L["dy"]:
+            body = f'<g transform="translate(0,{n(L["dy"])})">{body}</g>'
         pw = L["px"]
         ph = pw * 9 // 16
         fname = f"{i:02d}_{L['key']}"
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" '
                f'viewBox="{n(-c.hw)} {n(-c.hh)} {n(2 * c.hw)} {n(2 * c.hh)}">'
-               f'<title>{L["title"]}</title><defs>{defs}</defs>{"".join(body)}</svg>')
+               f'<title>{L["title"]}</title><defs>{defs}</defs>{body}</svg>')
         with open(os.path.join(SVG_DIR, fname + ".svg"), "w") as fh:
             fh.write(svg)
-        Wworld = 1920 / F * (L["D"] - L["ref"])
+        Wworld = 2 * KX * (L["D"] - L["ref"])
         manifest["layers"].append(dict(
             file=fname, key=L["key"], title=L["title"], group=L["group"], D=L["D"], ref=L["ref"],
             px_w=pw, px_h=ph, world_w=Wworld,

@@ -22,8 +22,9 @@ F = MAN["F"]
 CAM = MAN["camera"]
 
 # Kamera-Keyframes (Sekunde, Kameraposition D)  -> identisch mit README-Tabelle
-KEYS = [(0, 0), (2, 120), (9, 3800), (15, 8600), (21, 12600), (27, 14700),
-        (32, 15500), (36, 15960), (41, CAM["end"]), (46, CAM["end"])]
+KEYS = [(0, 0), (2, 120), (9, 3600), (15, 8400), (21, 12500), (26, 14800), (30, 15650),
+        (32.5, 15990), (34.5, 16040), (38.5, 16095), (42.5, 16450), (45, 16545),
+        (47.5, CAM["end"]), (51, CAM["end"])]
 
 
 def monotone(keys):
@@ -78,7 +79,9 @@ def load():
         while levels[-1].width > 600:
             p = levels[-1]
             levels.append(p.resize((p.width // 2, p.height // 2), Image.BOX))
-        pyr.append((L, levels))
+        bbox = im.getchannel("A").getbbox()
+        if bbox:
+            pyr.append((L, levels, bbox))
     _PYR = pyr
     return pyr
 
@@ -87,7 +90,7 @@ def render(c, W=1920):
     H = W * 9 // 16
     unit = W / 1920.0
     out = Image.new("RGBA", (W, H), (0, 0, 0, 255))
-    for L, levels in load():
+    for L, levels, bbox in load():
         d = L["D"] - c
         if d < 2:
             continue
@@ -102,12 +105,18 @@ def render(c, W=1920):
         # Ausgabe (x,y) -> Quelle
         a = 1 / s
         cx, cy = src.width / 2, src.height / 2
-        # Sichtbarer Bereich in Quell-Koordinaten (um nur das Nötige zu sampeln)
         x0, y0 = cx - (W / 2) * a, cy - (H / 2) * a
-        if x0 > src.width or y0 > src.height or x0 + W * a < 0 or y0 + H * a < 0:
+        # sichtbarer Inhalt (Alpha-Bounding-Box) -> nur diesen Ausschnitt sampeln
+        f = 2 ** lvl
+        ox0 = max(0, int(math.floor((bbox[0] / f - x0) / a)) - 1)
+        oy0 = max(0, int(math.floor((bbox[1] / f - y0) / a)) - 1)
+        ox1 = min(W, int(math.ceil((bbox[2] / f - x0) / a)) + 1)
+        oy1 = min(H, int(math.ceil((bbox[3] / f - y0) / a)) + 1)
+        if ox1 <= ox0 or oy1 <= oy0:
             continue
-        tile = src.transform((W, H), Image.AFFINE, (a, 0, x0, 0, a, y0), resample=Image.BILINEAR)
-        out.alpha_composite(tile)
+        tile = src.transform((ox1 - ox0, oy1 - oy0), Image.AFFINE,
+                             (a, 0, x0 + ox0 * a, 0, a, y0 + oy0 * a), resample=Image.BILINEAR)
+        out.alpha_composite(tile, (ox0, oy0))
     return out.convert("RGB")
 
 
@@ -130,7 +139,7 @@ def video(W=1920, fps=25):
                            "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "slow",
                            "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
                           stdin=subprocess.PIPE)
-    with Pool(3, initializer=load) as pool:
+    with Pool(2, initializer=load) as pool:
         for k, buf in enumerate(pool.imap(_frame, [(i, fps, W) for i in range(nfr)], chunksize=4)):
             ff.stdin.write(buf)
             if k % 100 == 0:
@@ -141,16 +150,16 @@ def video(W=1920, fps=25):
 
 
 def stills():
-    times = [0, 6, 12, 18, 24, 29, 33, 35, 41]
+    times = [0, 8, 14, 20, 26, 29, 31, 34.5, 38.5, 41, 43, 44.5, 47.5]
     for t in times:
         im = render(CAMF(t))
-        im.save(os.path.join(ROOT, "preview", f"still_{t:02d}s.png"))
+        im.save(os.path.join(ROOT, "preview", f"still_{t:04.1f}s.png"))
         print("still", t, round(CAMF(t)))
 
 
 def sheet():
     load()
-    cols, tw = 4, 460
+    cols, tw = 5, 370
     th = tw * 9 // 16
     rows = math.ceil(len(_PYR) / cols)
     pad, lab = 14, 34
@@ -160,7 +169,7 @@ def sheet():
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
     except OSError:
         font = ImageFont.load_default()
-    for i, (L, levels) in enumerate(_PYR):
+    for i, (L, levels, _bb) in enumerate(_PYR):
         r, cc = divmod(i, cols)
         x, y = pad + cc * (tw + pad), pad + r * (th + lab + pad)
         chk = Image.new("RGB", (tw, th), (200, 200, 200))
