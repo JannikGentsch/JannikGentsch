@@ -10,15 +10,16 @@
     var L = [
         ["Sterne", "01_sterne_statisch.png", true, 960.0, 540.0, 0.0, 50.000],
         ["Milchstrasse + Sonne", "02_milchstrasse_sonne.png", false, 960.0, 540.0, 37333.3, 749.991],
-        ["Ganymed", "03_mond_ganymed.png", false, 960.0, -2496.0, 19333.3, 46.749],
-        ["Europa", "04_mond_europa.png", false, 960.0, -1312.5, 16333.3, 30.875],
+        ["Ganymed", "03_mond_ganymed.png", false, 5819.9, -450.0, 21333.3, 46.285],
+        ["Europa", "04_mond_europa.png", false, -1380.0, -995.6, 16833.3, 27.160],
         ["Jupiter", "05_jupiter.png", false, 960.0, 540.0, 13333.3, 36.000],
         ["Monolith", "06_monolith.png", false, 960.0, 540.0, 12333.3, 11.416],
-        ["Io", "07_mond_io.png", false, 960.0, -325.8, 12133.3, 27.750],
-        ["Raumschiff", "08_raumschiff.png", false, 960.0, 540.0, 3833.3, 60.937],
-        ["Raumstation", "09_raumstation_rad.png", false, 960.0, 540.0, 1533.3, 39.375],
-        ["Innenraum + HAL", "10_innenraum_fenster_hal.png", false, 960.0, 540.0, 0.0, 33.333],
-        ["Sessel", "11_sessel_vordergrund.png", false, 960.0, 540.0, -666.7, 37.500]
+        ["Kallisto", "07_mond_kallisto.png", false, 2265.0, 1260.0, 9333.3, 21.000],
+        ["Io", "08_mond_io.png", false, 285.0, 135.0, 6333.3, 18.000],
+        ["Raumschiff", "09_raumschiff.png", false, 960.0, 540.0, 3833.3, 60.937],
+        ["Raumstation", "10_raumstation_rad.png", false, 960.0, 540.0, 1533.3, 39.375],
+        ["Innenraum + HAL", "11_innenraum_fenster_hal.png", false, 960.0, 540.0, 0.0, 33.333],
+        ["Sessel", "12_sessel_vordergrund.png", false, 960.0, 540.0, -666.7, 37.500]
     ];
     for (var i = 0; i < L.length; i++) {
         var f = new File(folder.fsName + "/" + L[i][1]);
@@ -46,8 +47,8 @@
     pos.expression = "// Kamerafahrt in den Monolithen - er wird gleichmaessig (exponentiell) groesser\nvar dauer = 15;      // Sekunden Fahrt\nvar D = 15000;     // Abstand Kamera -> Monolith\nvar zoomEnde = 44;    // Endvergroesserung des Monolithen\nvar t = clamp(time / dauer, 0, 1);\nvar e = t * t * (3 - 2 * t);   // ease in / ease out\nvar c = D * (1 - Math.pow(zoomEnde, -e));\n[960, 540, -2666.7 + c]";
     // HAL-Auge: 2D-Ebenen in der Bildmitte, sobald der Monolith das Bild fuellt
     var O = [
-        ["HAL Auge - Linse", "12_hal_auge_linse.png", false, [[14, 0], [14.6, 100]]],
-        ["HAL Auge - Leuchten", "13_hal_auge_leuchten.png", true, [[14.6, 0], [14.9, 60], [15, 15], [15.15, 80], [15.3, 40], [16.2, 100]]]
+        ["HAL Auge - Linse", "13_hal_auge_linse.png", false, [[14, 0], [14.6, 100]]],
+        ["HAL Auge - Leuchten", "14_hal_auge_leuchten.png", true, [[14.6, 0], [14.9, 60], [15, 15], [15.15, 80], [15.3, 40], [16.2, 100]]]
     ];
     for (var j = 0; j < O.length; j++) {
         var fo = new File(folder.fsName + "/" + O[j][1]);

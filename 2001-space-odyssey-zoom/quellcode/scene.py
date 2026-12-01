@@ -16,15 +16,16 @@ C_END = D_TARGET * (1 - 1 / ZOOM_END)   # camera travel
 LAYERS = [
     ('Sterne', '01_sterne_statisch.png', None, (960, 540, 1920)),
     ('Milchstrasse + Sonne', '02_milchstrasse_sonne.png', 40000.0, (960, 540, 1920)),
-    ('Ganymed', '03_mond_ganymed.png', 22000.0, (960, 172, 34)),
-    ('Europa', '04_mond_europa.png', 19000.0, (960, 280, 26)),
+    ('Ganymed', '03_mond_ganymed.png', 24000.0, (1500, 430, 36)),
+    ('Europa', '04_mond_europa.png', 19500.0, (640, 330, 26)),
     ('Jupiter', '05_jupiter.png', 16000.0, (960, 540, 240)),
     ('Monolith', '06_monolith.png', D_TARGET, (960, 540, None)),   # width from file aspect
-    ('Io', '07_mond_io.png', 14800.0, (960, 384, 30)),
-    ('Raumschiff', '08_raumschiff.png', 6500.0, (960, 540, 1920)),
-    ('Raumstation', '09_raumstation_rad.png', 4200.0, (960, 540, 1920)),
-    ('Innenraum + HAL', '10_innenraum_fenster_hal.png', ZM, (960, 540, 1920)),
-    ('Sessel', '11_sessel_vordergrund.png', 2000.0, (960, 540, 1920)),
+    ('Kallisto', '07_mond_kallisto.png', 12000.0, (1250, 700, 42)),
+    ('Io', '08_mond_io.png', 9000.0, (760, 420, 48)),
+    ('Raumschiff', '09_raumschiff.png', 6500.0, (960, 540, 1920)),
+    ('Raumstation', '10_raumstation_rad.png', 4200.0, (960, 540, 1920)),
+    ('Innenraum + HAL', '11_innenraum_fenster_hal.png', ZM, (960, 540, 1920)),
+    ('Sessel', '12_sessel_vordergrund.png', 2000.0, (960, 540, 1920)),
 ]
 MONOLITH_SCREEN_H = 110
 
@@ -47,8 +48,8 @@ EYE_SCALE = 100.0 * EYE_SCREEN_LENS_D / EYE_FILE_LENS_D
 PULSE_START, PULSE_PERIOD = 16.2, 2.4
 # name, file, blend, opacity keyframes (s, %), pulse after PULSE_START
 OVERLAYS = [
-    ('HAL Auge – Linse', '12_hal_auge_linse.png', 'normal', [(14.0, 0), (14.6, 100)], False),
-    ('HAL Auge – Leuchten', '13_hal_auge_leuchten.png', 'add',
+    ('HAL Auge – Linse', '13_hal_auge_linse.png', 'normal', [(14.0, 0), (14.6, 100)], False),
+    ('HAL Auge – Leuchten', '14_hal_auge_leuchten.png', 'add',
      [(14.6, 0), (14.9, 60), (15.0, 15), (15.15, 80), (15.3, 40), (16.2, 100)], True),
 ]
 

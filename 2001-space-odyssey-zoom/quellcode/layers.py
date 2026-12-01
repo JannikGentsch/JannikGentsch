@@ -214,12 +214,12 @@ def milkyway():
     st = np.clip(cv2.GaussianBlur(st, (0, 0), 0.6) * 1.4, 0, 1)
     C.over(color(h, w, '#f2f0ff'), st * 0.85)
     # the sun, aligned above the moons
-    sx, sy = 0.5 * w, 0.065 * h
+    sx, sy = 0.10 * w, 0.14 * h
     d = np.sqrt((X - sx) ** 2 + (Y - sy) ** 2)
     core = ss(14, 6, d)
     halo = np.exp(-d / 40) * 0.9 + np.exp(-d / 160) * 0.45 + np.exp(-d / 600) * 0.18
     ang = np.arctan2(Y - sy, X - sx)
-    rays = (np.abs(np.cos(ang * 3)) ** 200 + np.abs(np.cos(ang * 4 + 0.4)) ** 300 * 0.5) * np.exp(-d / 130)
+    rays = (np.abs(np.cos(ang * 3 + 0.3)) ** 1500) * np.exp(-d / 90) * 0.7    # short 6-point diffraction spikes
     streak = np.exp(-((Y - sy) / 3) ** 2) * np.exp(-np.abs(X - sx) / 260) * 0.35
     sa = np.clip(core + halo + rays * 0.55 + streak, 0, 1)
     scol = lerp(hexc('#ffd9a0'), hexc('#ffffff'), np.clip(core + np.exp(-d / 60), 0, 1))
@@ -245,8 +245,8 @@ def monolith():
     # thin edge highlights: top edge lit by the sun above, sides very faint
     edge = np.zeros((h, w), f32)
     cv2.line(edge, (mg * 4, mg * 4), ((mg + fw) * 4, mg * 4), 1.0, 4 * 10, cv2.LINE_AA, 2)
-    for x in (mg, mg + fw):
-        cv2.line(edge, (x * 4, mg * 4), (x * 4, (mg + fh) * 4), 0.30, 4 * 8, cv2.LINE_AA, 2)
+    for x, b in ((mg, 0.55), (mg + fw, 0.12)):          # sun from the upper left
+        cv2.line(edge, (x * 4, mg * 4), (x * 4, (mg + fh) * 4), b, 4 * 8, cv2.LINE_AA, 2)
     edge = cv2.GaussianBlur(edge, (0, 0), 3) * ss(1.0, 0.0, v * 1.3 + 0.0) ** 0.5
     C.over(color(h, w, '#b4b4c2'), np.clip(edge * 1.3, 0, 1) * m)
     C.save('06_monolith.png', fill=hexc('#050506'))
@@ -342,9 +342,9 @@ def ship():
     for k in range(6):   # windows facing right (lon ~ +60..+85 deg)
         u0 = (np.radians(52 + k * 6) / np.pi + 0.5) * Wm
         cv2.rectangle(tex, (int(u0), int(Hm * 0.47)), (int(u0 + Wm * 0.022), int(Hm * 0.53)), (0.10, 0.12, 0.17), -1, cv2.LINE_AA)
-    srgb, sa = sphere(2 * Rr + 8, Rr, tex, (-0.30, -0.85, 0.43), term=(-0.08, 0.25), limb=0.3, amb=0.05)
+    srgb, sa = sphere(2 * Rr + 8, Rr, tex, (-0.55, -0.42, 0.72), term=(-0.08, 0.25), limb=0.3, amb=0.05)
     C.over(srgb, sa, int(sc[0] - Rr - 4), int(sc[1] - Rr - 4))
-    C.save('08_raumschiff.png', fill=hexc('#d4d2ca'))
+    C.save('09_raumschiff.png', fill=hexc('#d4d2ca'))
 
 
 # ----------------------------------------------------------------------------- station wheel (8K)
@@ -391,7 +391,7 @@ def station():
         hcol = lerp(hcol, wcol, rowm * wins)
     C.over(hcol, hullm)
     # warm window glow bloom
-    C.save('09_raumstation_rad.png', fill=hexc('#cfcec8'))
+    C.save('10_raumstation_rad.png', fill=hexc('#cfcec8'))
 
 
 # ----------------------------------------------------------------------------- interior (6K)
@@ -506,7 +506,7 @@ def interior():
                     yl = sy0 + (sy1 - sy0) * (0.15 + j * 0.08)
                     cv2.line(gl, (int((sx0 + 25) * 4), int(yl * 4)), (int((sx0 + 25 + r.uniform(60, 220)) * 4), int(yl * 4)), 0.8, 10, cv2.LINE_AA, 2)
                 C.over(color(h, w, '#7fe0ff'), np.clip(gl, 0, 1) * scr)
-    C.save('10_innenraum_fenster_hal.png', fill=hexc('#e9e8e2'))
+    C.save('11_innenraum_fenster_hal.png', fill=hexc('#e9e8e2'))
 
 
 # ----------------------------------------------------------------------------- red chairs (4K)
@@ -547,7 +547,7 @@ def chairs():
         sh = np.exp(-((Y - by1) / 10) ** 2) * ss(bx1 - bx0, 0, np.abs((X if side == 0 else w - X) - (bx0 + bx1) / 2) * 1.6)
         C.over(color(h, w, '#0a0a0c'), np.clip(sh * 0.7, 0, 1))
         C.over(base, m)
-    C.save('11_sessel_vordergrund.png', fill=hexc('#a80f19'))
+    C.save('12_sessel_vordergrund.png', fill=hexc('#a80f19'))
 
 
 # ----------------------------------------------------------------------------- HAL eye (2D overlay)
@@ -571,7 +571,7 @@ def hal_eye():
     hl = np.exp(-(((X - (c - 0.38 * R)) / (0.30 * R)) ** 2 + ((Y - (c - 0.46 * R)) / (0.13 * R)) ** 2))
     hl2 = np.exp(-(((X - (c + 0.45 * R)) / (0.07 * R)) ** 2 + ((Y - (c + 0.40 * R)) / (0.05 * R)) ** 2))
     C.over(color(S, S, '#ffffff'), np.clip(hl * 0.30 + hl2 * 0.18, 0, 1) * aa(R * 0.96))
-    C.save('12_hal_auge_linse.png', fill=(0.05, 0.05, 0.05))
+    C.save('13_hal_auge_linse.png', fill=(0.05, 0.05, 0.05))
     # --- light: emissive lens + bloom (premultiplied colour stored as rgb/alpha)
     t = np.clip(r / (R * 0.96), 0, 1)
     core = grad_stops(t, [(0, '#fff6c8'), (0.05, '#ffd860'), (0.12, '#ff9a1a'), (0.22, '#ff2c10'),
@@ -582,7 +582,7 @@ def hal_eye():
     bloom *= 0.30 + 0.70 * ss(R * 1.0, R * 1.18, r)          # only a faint red sheen on the chrome ring
     emis = core * inside[..., None] + hexc('#ff1a0a') * (bloom * (1 - inside))[..., None]
     a = np.clip(emis.max(-1), 0, 1)
-    save_rgba('13_hal_auge_leuchten.png', emis / np.maximum(a, 1e-4)[..., None], a)
+    save_rgba('14_hal_auge_leuchten.png', emis / np.maximum(a, 1e-4)[..., None], a)
 
 
 if __name__ == '__main__':
