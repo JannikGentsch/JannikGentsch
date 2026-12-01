@@ -255,11 +255,13 @@ def _sky(c):
             '<stop offset="0" stop-color="#09151b"/><stop offset="0.30" stop-color="#142c35"/>'
             '<stop offset="0.47" stop-color="#2f5357"/><stop offset="0.535" stop-color="#7b978f"/>'
             '<stop offset="0.58" stop-color="#a5b9b0"/><stop offset="1" stop-color="#b6c6be"/>'
-            '</linearGradient>' + radial("halo", "#eae5d0", 0.22))
+            '</linearGradient>' + radial("halo", "#eae5d0", 0.22) + blur_filter("tg", 30))
     b = [rect(-c.hw, -c.hh, 2 * c.hw, 2 * c.hh, "url(#sky)")]
     for _ in range(70):
         x, y = rng.uniform(-960, 960), rng.uniform(-540, -170)
         b.append(circ(x, y, rng.uniform(0.6, 1.5), "#e3ece8", f'opacity="{rng.uniform(0.25, 0.8):.2f}"'))
+    b.append(ell(0, 30, 620, 70, "#f2c48a", 'opacity="0.10" filter="url(#tg)"'))
+    b.append(ell(0, 25, 300, 34, "#f6d3a0", 'opacity="0.10" filter="url(#tg)"'))
     b.append(circ(-560, -330, 150, "url(#halo)"))
     b.append(circ(-560, -330, 30, "#ece6d2"))
     return defs, b
@@ -446,8 +448,8 @@ def zigzag_floor(c, lo, hi, nearest=False):
     xmax = (hwp + 10) * (hi - CEND) / F + P
     step = P / 16
     xs = [-xmax + i * step for i in range(int(2 * xmax / step) + 2)]
-    hi_c = CEND + LEYE * F / y_top
-    lo_c = CEND + LEYE * F / y_bot
+    hi_c = CEND + LEYE * F / (y_top - 2.5)
+    lo_c = CEND + LEYE * F / (y_bot + 2.5)
     k0 = int(math.floor((lo_c - A - CEND) / S)) - 1
     k1 = int(math.ceil((hi_c + A - CEND) / S)) + 1
 
@@ -486,7 +488,7 @@ for _i in reversed(range(5)):
 @lodge("lodge_venus", "Lodge – Venus-Statue", 16897)
 def _venus(c):
     base = LEYE * F / (LD(16900) - CEND)
-    cx = 560
+    cx = 585
     ped_h = 105
     pt = base - ped_h
     defs = radial("sh", "#000", 0.45)
@@ -537,9 +539,13 @@ def _chairs(c):
         b.append(ell(cx, base - 2, 175, 16, "url(#sh)"))
         g = []
         rim = 'stroke="#7a1f22" stroke-opacity="0.55" stroke-width="3"'
-        g.append(rect(-140, -335, 280, 230, "#241514", rx=46, extra=rim))
-        g.append(rect(-160, -330, 54, 120, "#2b1917", rx=26))
-        g.append(rect(106, -330, 54, 120, "#2b1917", rx=26))
+        g.append(path("M -140 -110 L -140 -300 C -140 -350 -90 -372 0 -372 C 90 -372 140 -350 140 -300 "
+                      "L 140 -110 Z", "#241514", rim))
+        g.append(path("M -165 -200 L -165 -318 C -165 -346 -140 -356 -118 -340 L -104 -200 Z", "#2b1917"))
+        g.append(path("M 165 -200 L 165 -318 C 165 -346 140 -356 118 -340 L 104 -200 Z", "#2b1917"))
+        for bx_ in (-60, 0, 60):
+            for by_ in (-300, -240):
+                g.append(circ(bx_ + (30 if by_ == -240 else 0) - (15 if by_ == -240 else 0), by_, 4.5, "#140b0a"))
         g.append(rect(-120, -140, 240, 64, "#4a2c26", rx=16, extra=rim))
         g.append(rect(-150, -82, 300, 62, "#1f1211", rx=10))
         g.append(rect(-165, -205, 70, 185, "#2e1b19", rx=32, extra=rim))
@@ -761,7 +767,7 @@ def _roadhouse(c):
             '<radialGradient id="spill" cx="0" cy="0" r="330" gradientUnits="userSpaceOnUse">'
             '<stop offset="0" stop-color="#d0182c" stop-opacity="0.45"/>'
             '<stop offset="1" stop-color="#d0182c" stop-opacity="0"/></radialGradient>'
-            + radial("lampglow", "#ffd28c", 0.55) + blur_filter("neonblur", 3.2)
+            + radial("lampglow", "#ffd28c", 0.55) + blur_filter("neonblur", 2.2)
             + f'<clipPath id="facclip"><path d="{hole}" clip-rule="evenodd"/></clipPath>')
     b = [path(hole, "url(#fac)", 'fill-rule="evenodd"'), path(hole, "url(#spill)", 'fill-rule="evenodd"')]
     lines = "".join(rect(x, top, 0.9, bot - top, "#000", extra='opacity="0.2"') for x in range(-FW + 6, FW, 12))
@@ -772,10 +778,10 @@ def _roadhouse(c):
                   f"M {-wx} {-wy} V {wy} H {wx} V {-wy} Z", "#d6c9ad", 'fill-rule="evenodd"'))
     b.append(rect(-wx - 16, wy + 8, 2 * wx + 32, 6, "#c4b597"))
     b.append(rect(-wx - 16, wy + 14, 2 * wx + 32, 2.5, "#000", extra='opacity="0.35"'))
-    ts = 'letter-spacing="2.5"'
-    b.append(text(0, -78, "ROADHOUSE", 44, "none",
-                  extra=f'stroke="#ff2d55" stroke-width="6" opacity="0.75" filter="url(#neonblur)" {ts}'))
-    b.append(text(0, -78, "ROADHOUSE", 44, "#ffe3ea", extra=f'stroke="#ff4d6d" stroke-width="1.4" {ts}'))
+    ts = 'letter-spacing="2"'
+    b.append(text(0, -86, "ROADHOUSE", 26, "none",
+                  extra=f'stroke="#ff2d55" stroke-width="4" opacity="0.7" filter="url(#neonblur)" {ts}'))
+    b.append(text(0, -86, "ROADHOUSE", 26, "#ffe3ea", extra=f'stroke="#ff4d6d" stroke-width="0.9" {ts}'))
     # Sockel, Tür, Treppe
     b.append(rect(-FW, EYE_IN, 2 * FW, bot - EYE_IN, "#2a2523"))
     b.append(rect(-FW, EYE_IN, 2 * FW, 2, "#3a3431"))
@@ -1016,7 +1022,7 @@ def _fband(c):
             b.append(poly(fir(x, y + 4, h, h * 0.38, 5, rng), col))
             x += rng.uniform(8, 16)
     b.append(ground(edge + [(c.hw + 20, -40)], c.hh, col))
-    b += road(c, sw(0) + 1, "#212d2b", dash_op=0.4)
+    b += road(c, sw(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(44, 14, 30, 6, 12, -960, 960), (54, 18, 40, 6, 12, -960, 960), (66, 24, 52, 7, 13, -960, 960),
             (80, 30, 64, 7, 14, -960, 960), (96, 36, 78, 8, 15, -960, 960), (116, 44, 92, 9, 17, -960, 960),
             (138, 52, 108, 10, 18, -960, 960)]
@@ -1042,7 +1048,7 @@ def _firs_back(c):
     col = "#1a332e"
     gy = lambda x: 150 + 0.00006 * x * x
     b = [ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col)]
-    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(160, 40, 110, 8, 16, -960, 960), (182, 50, 140, 9, 18, -960, 960), (190, 180, 330, 16, 30, -960, -470),
             (190, 180, 330, 16, 30, 470, 960), (208, 60, 170, 10, 20, -960, 960), (238, 70, 210, 11, 22, -960, 960),
             (272, 80, 240, 13, 24, -960, 960)]
@@ -1064,7 +1070,7 @@ def _firs_mid(c):
                 b.append(poly(fir(x, gy(x) + off + 4, h, h * 0.32, 7, rng), col))
                 x += rng.uniform(34, 64)
     b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
-    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(330, 60, 150, 10, 22, -960, 960), (368, 70, 190, 12, 24, -960, 960), (414, 90, 230, 14, 28, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
     return "", b
@@ -1083,7 +1089,7 @@ def _firs_mid2(c):
             b.append(poly(fir(x, gy(x) + 6, h, h * 0.3, 8, rng), col))
             x += rng.uniform(50, 90)
     b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
-    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(436, 80, 200, 14, 28, -960, 960), (486, 100, 240, 16, 32, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
     return "", b
@@ -1099,7 +1105,7 @@ def _firs_near(c):
         b.append(poly(fir(x, by, h, w, 8, rng), col))
     gy = lambda x: 470 - 0.00005 * x * x
     b.append(ground([(x, gy(x)) for x in range(-int(c.hw) - 10, int(c.hw) + 20, 40)], c.hh, col))
-    b += road(c, gy(0) + 1, "#212d2b", dash_op=0.4)
+    b += road(c, gy(0) - 0.5, "#212d2b", dash_op=0.4)
     rows = [(490, 60, 170, 18, 36, -960, 960), (530, 80, 210, 22, 40, -960, 960)]
     b += tree_rows(rng, col, rows, gy, n_t=6)
     return "", b
@@ -1121,22 +1127,45 @@ def _fg(c):
     rng = random.Random(19)
     col = "#050e0b"
     b = []
-    # hängende Äste oben links und rechts
-    def bough(sx, y0, reach, drop):
-        out = [poly([(sx * (c.hw + 5), -c.hh - 5), (sx * (c.hw + 5), y0),
-                     (sx * (c.hw - reach), y0 + drop), (sx * (c.hw - reach - 10), y0 + drop - 10),
-                     (sx * (c.hw + 5), -c.hh - 5)], col)]
-        cnt = int(reach / 24)
-        for i in range(cnt):
-            t = i / cnt
-            x = sx * (c.hw - 10 - t * reach)
-            yy = y0 + t * drop
-            L = rng.uniform(40, 95) * (1 - t * 0.6)
-            out.append(poly([(x, yy - 2), (x - sx * 10, yy + L), (x - sx * 18, yy)], col))
+    # hängende Tannenäste oben links und rechts
+    def bough(sx, x_root, y_root, length, droop, thick):
+        out = []
+        steps = 26
+        stem_top, stem_bot = [], []
+        for i in range(steps + 1):
+            t = i / steps
+            x = sx * (x_root - t * length)
+            y = y_root + droop * t * t
+            w = thick * (1 - 0.85 * t)
+            stem_top.append((x, y - w / 2))
+            stem_bot.append((x, y + w / 2))
+        out.append(poly(stem_top + list(reversed(stem_bot)), col))
+        for i in range(1, steps):
+            t = i / steps
+            x = sx * (x_root - t * length)
+            y = y_root + droop * t * t
+            L = (110 - 70 * t) * rng.uniform(0.75, 1.15)
+            wd = (34 - 18 * t) * rng.uniform(0.8, 1.2)
+            # herabhängende Nadelbüschel (zwei Lagen)
+            out.append(poly([(x - wd, y), (x + wd, y), (x + sx * wd * 0.2, y + L)], col))
+            out.append(poly([(x - wd * 0.7, y + L * 0.35), (x + wd * 0.7, y + L * 0.35),
+                             (x - sx * wd * 0.3, y + L * 1.15)], col))
+            out.append(poly([(x - wd * 0.8, y + 2), (x + wd * 0.8, y + 2), (x, y - L * 0.35)], col))
         return out
-    b += bough(-1, -470, 530, 40)
-    b += bough(1, -380, 360, 70)
-    b += bough(1, -540, 620, 10)
+    b.append(path(f"M {n(-c.hw - 5)} {n(-c.hh - 5)} L -560 {n(-c.hh - 5)} C -700 -470 -860 -430 {n(-c.hw - 5)} -380 Z", col))
+    b += bough(1, c.hw + 5, -470, 560, 70, 26)
+    b += bough(-1, c.hw + 5, -400, 420, 90, 22)
+    b += bough(-1, c.hw + 5, -545, 700, 40, 20)
+    b.append(path(f"M {n(c.hw + 5)} {n(-c.hh - 5)} L 520 {n(-c.hh - 5)} C 640 -480 800 -440 {n(c.hw + 5)} -420 Z", col))
+    # Eule auf dem linken Ast
+    ox, oy = -566, -322
+    owl = [path(f"M {ox - 24} {oy} C {ox - 30} {oy - 40} {ox - 22} {oy - 66} {ox - 14} {oy - 74} "
+                f"L {ox - 16} {oy - 84} L {ox - 5} {oy - 77} L {ox + 5} {oy - 77} L {ox + 16} {oy - 84} "
+                f"L {ox + 14} {oy - 74} C {ox + 22} {oy - 66} {ox + 30} {oy - 40} {ox + 24} {oy} Z", col),
+           poly([(ox - 6, oy - 2), (ox - 2, oy + 22), (ox + 2, oy - 2)], col),
+           circ(ox - 8, oy - 60, 4.2, "#e8b54a"), circ(ox + 8, oy - 60, 4.2, "#e8b54a"),
+           circ(ox - 8, oy - 60, 1.8, "#050e0b"), circ(ox + 8, oy - 60, 1.8, "#050e0b")]
+    b.append(f'<g transform="translate({ox},{oy}) scale(0.8) translate({-ox},{-oy})">' + ''.join(owl) + '</g>')
     # Farne unten
     def fern(x0, y0, length, ang, side):
         d = []

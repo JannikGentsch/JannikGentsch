@@ -46,7 +46,8 @@ Wasserturm → Ampel an der Leitung → Zaun, Pick-up und Briefkasten → 3 Grü
 Büschen und Tannen → Telefonmasten, Bank und Büsche
 
 **Wald:** Schild „Welcome to Twin Peaks“ → Waldhänge mit Baumreihen → Nebel → Tannen
-hinten → Tannen Mitte → Tannen halbnah → Tannen nah → Nebelschleier → Äste & Farne
+hinten → Tannen Mitte → Tannen halbnah → Tannen nah → Nebelschleier → Äste & Farne mit
+einer Eule, die zu Beginn genau vor dem Mond sitzt
 
 Die Straße ist auf vielen Ebenen eingezeichnet. Ihre Ränder laufen exakt durch den Fluchtpunkt
 in der Bildmitte und passen deshalb aus jeder Kameraposition nahtlos zusammen. Dasselbe gilt
