@@ -24,6 +24,32 @@ def load():
     return layers
 
 
+def load_overlays():
+    out = []
+    for name, fn, blend, keys, pulse in S.OVERLAYS:
+        im = np.asarray(Image.open(os.path.join(OUT, fn)).convert('RGBA')).astype(np.float32) / 255
+        im[..., :3] *= im[..., 3:4]
+        out.append(dict(name=name, img=im, blend=blend, keys=keys, pulse=pulse))
+    return out
+
+
+def overlays(out, t, ovs, scale):
+    OW, OH = out.shape[1], out.shape[0]
+    for o in ovs:
+        op = S.overlay_opacity(o['keys'], t, o['pulse']) / 100
+        if op <= 0:
+            continue
+        sp = S.EYE_SCALE / 100 * scale
+        h, w = o['img'].shape[:2]
+        M = np.float32([[sp, 0, OW / 2 - w / 2 * sp], [0, sp, OH / 2 - h / 2 * sp]])
+        wp = cv2.warpAffine(o['img'], M, (OW, OH), flags=cv2.INTER_AREA, borderValue=0)
+        if o['blend'] == 'add':
+            out = out + wp[..., :3] * op
+        else:
+            out = wp[..., :3] * op + out * (1 - wp[..., 3:4] * op)
+    return np.clip(out, 0, 1)
+
+
 def frame(layers, c, scale=1.0, stats=False):
     OW, OH = int(S.FW * scale), int(S.FH * scale)
     out = np.zeros((OH, OW, 3), np.float32)
@@ -64,6 +90,7 @@ def video(layers, path, fps=25, sub=3):
         for j in range(sub):                         # motion blur: 180 deg shutter
             t = (i + (j / sub - 0.5) * 0.5) / fps
             acc += frame(layers, S.cam_travel(max(0, t)), stats=(j == sub // 2))
+        acc = overlays(acc / sub, i / fps, OVS, 1.0) * sub
         p.stdin.write((acc / sub * 255 + 0.5).astype(np.uint8).tobytes())
         if i % 50 == 0:
             print('frame', i, flush=True)
@@ -73,14 +100,15 @@ def video(layers, path, fps=25, sub=3):
 
 if __name__ == '__main__':
     layers = load()
+    OVS = load_overlays()
     what = sys.argv[1:] or ['stills', 'video']
     if 'stills' in what:
         for t, nm in [(0, 'vorschau_start.jpg'), (S.DUR, 'vorschau_ende.jpg')]:
-            img = frame(layers, S.cam_travel(t), scale=2.0)
+            img = overlays(frame(layers, S.cam_travel(t), scale=2.0), t, OVS, 2.0)
             Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, nm), quality=93)
         strip = []
         for t in np.linspace(0, S.DUR, 8):
-            strip.append(frame(layers, S.cam_travel(t), scale=0.25))
+            strip.append(overlays(frame(layers, S.cam_travel(t), scale=0.25), t, OVS, 0.25))
         sheet = np.vstack([np.hstack(strip[:4]), np.hstack(strip[4:])])
         Image.fromarray((sheet * 255).astype(np.uint8)).save(os.path.join(OUT, 'vorschau_ablauf.jpg'), quality=92)
     if 'video' in what:

@@ -70,11 +70,42 @@ def jsx(rows):
     var pos = cam.property("ADBE Transform Group").property("ADBE Position");
     pos.setValue([960, 540, -{S.ZM}]);
     pos.expression = "{expr}";
-    comp.motionBlur = true;
-    comp.openInViewer();
+'''+_ovs_block()+'''
     app.endUndoGroup();
-}})();
+})();
 '''
+
+
+def _ovs_block():
+    ovs = ',\n'.join('        ["%s", "%s", %s, [%s]]' % (n.replace('–', '-'), f, 'true' if bl == 'add' else 'false',
+                       ', '.join('[%g, %g]' % kv for kv in keys)) for n, f, bl, keys, p in S.OVERLAYS)
+    return OVS_TEMPLATE.format(ovs=ovs, sc=S.EYE_SCALE, ps=S.PULSE_START, pp=S.PULSE_PERIOD)
+
+
+OVS_TEMPLATE = r'''    // HAL-Auge: 2D-Ebenen in der Bildmitte, sobald der Monolith das Bild fuellt
+    var O = [
+{ovs}
+    ];
+    for (var j = 0; j < O.length; j++) {{
+        var fo = new File(folder.fsName + "/" + O[j][1]);
+        if (!fo.exists) {{ alert("Datei nicht gefunden: " + O[j][1]); return; }}
+        var it = proj.importFile(new ImportOptions(fo));
+        try {{ it.mainSource.alphaMode = AlphaMode.STRAIGHT; }} catch (e) {{}}
+        var ol = comp.layers.add(it);
+        ol.name = O[j][0];
+        var otr = ol.property("ADBE Transform Group");
+        otr.property("ADBE Position").setValue([960, 540]);
+        otr.property("ADBE Scale").setValue([{sc:.1f}, {sc:.1f}]);
+        var op = otr.property("ADBE Opacity");
+        var ks = O[j][3];
+        for (var k = 0; k < ks.length; k++) op.setValueAtTime(ks[k][0], ks[k][1]);
+        if (O[j][2]) {{
+            ol.blendingMode = BlendingMode.ADD;
+            op.expression = "// ruhiges Pulsieren nach dem Einschalten\nvar start = {ps:g}; var periode = {pp:g};\ntime > start ? 88 + 12 * Math.cos(2 * Math.PI * (time - start) / periode) : value";
+        }}
+    }}
+    comp.motionBlur = true;
+    comp.openInViewer();'''
 
 
 def table(rows):
@@ -140,7 +171,7 @@ def diagram(rows):
 
 if __name__ == '__main__':
     rows = ae_values()
-    open(os.path.join(OUT, '2001_zoom_aufbau.jsx'), 'w').write(jsx(rows))
+    open(os.path.join(OUT, '2001_zoom_aufbau.jsx'), 'w').write(jsx(rows).replace('–', '-'))
     open('table.md', 'w').write(table(rows))
     print(table(rows))
     diagram(rows)

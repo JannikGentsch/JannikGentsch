@@ -6,8 +6,8 @@ AE camera: 50 mm preset, zoom ZM = 2666.7, start position z = -ZM.
 """
 ZM = 2666.7
 FW, FH = 1920, 1080
-DUR = 16.0                 # seconds (comp length)
-T_MOVE = 15.0              # camera move, then 1 s black
+DUR = 20.0                 # seconds (comp length)
+T_MOVE = 15.0              # camera move; then black + HAL eye
 D_TARGET = 15000.0         # Monolith – the camera flies into it
 ZOOM_END = 44.0            # final magnification of the monolith (front face fills the frame)
 C_END = D_TARGET * (1 - 1 / ZOOM_END)   # camera travel
@@ -38,3 +38,28 @@ def cam_travel(t_sec):
     """camera z-travel: the monolith's magnification grows exponentially (constant perceived zoom speed)"""
     e = ease(t_sec / T_MOVE)
     return D_TARGET * (1 - ZOOM_END ** (-e))
+
+
+# --- HAL eye: 2D overlays in the centre once the monolith fills the frame (~13.5 s)
+EYE_FILE_LENS_D = 1000      # lens diameter in the PNG (px)
+EYE_SCREEN_LENS_D = 380     # lens diameter on screen (comp px)
+EYE_SCALE = 100.0 * EYE_SCREEN_LENS_D / EYE_FILE_LENS_D
+PULSE_START, PULSE_PERIOD = 16.2, 2.4
+# name, file, blend, opacity keyframes (s, %), pulse after PULSE_START
+OVERLAYS = [
+    ('HAL Auge – Linse', '12_hal_auge_linse.png', 'normal', [(14.0, 0), (14.6, 100)], False),
+    ('HAL Auge – Leuchten', '13_hal_auge_leuchten.png', 'add',
+     [(14.6, 0), (14.9, 60), (15.0, 15), (15.15, 80), (15.3, 40), (16.2, 100)], True),
+]
+
+
+def overlay_opacity(keys, t, pulse):
+    import math
+    if pulse and t > PULSE_START:
+        return 88 + 12 * math.cos(2 * math.pi * (t - PULSE_START) / PULSE_PERIOD)
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
+        if t <= t1:
+            return v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+    return keys[-1][1]

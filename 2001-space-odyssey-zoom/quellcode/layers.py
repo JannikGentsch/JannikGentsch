@@ -550,9 +550,44 @@ def chairs():
     C.save('11_sessel_vordergrund.png', fill=hexc('#a80f19'))
 
 
+# ----------------------------------------------------------------------------- HAL eye (2D overlay)
+def hal_eye():
+    """two layers: 12 = chrome bezel + dark glass lens, 13 = the red light (blend mode: Add)"""
+    S = 1600
+    c, R = S / 2, 500.0                 # R = lens radius
+    Y, X = np.mgrid[0:S, 0:S].astype(f32)
+    r = np.sqrt((X - c) ** 2 + (Y - c) ** 2)
+    ang = np.arctan2(Y - c, X - c)
+    aa = lambda rad: np.clip(rad - r + 0.5, 0, 1)
+    # --- base: bezel ring, black rim, dark lens, specular reflection
+    C = Cv(S, S)
+    bez_t = np.clip((r - R * 0.96) / (R * 0.16), 0, 1)
+    metal = 0.30 + 0.35 * np.cos(ang + 2.2) ** 2 + 0.25 * np.sin(bez_t * np.pi)
+    metal = metal * (0.92 + 0.08 * fbm(S, S, 3, 90, 3, 11))
+    C.over(np.stack([metal * 0.36, metal * 0.37, metal * 0.40], -1), aa(R * 1.14))
+    C.over(color(S, S, '#050505'), aa(R * 1.0))
+    lens = lerp(hexc('#1c0303'), hexc('#060000'), np.clip(r / R, 0, 1))
+    C.over(lens, aa(R * 0.96))
+    hl = np.exp(-(((X - (c - 0.38 * R)) / (0.30 * R)) ** 2 + ((Y - (c - 0.46 * R)) / (0.13 * R)) ** 2))
+    hl2 = np.exp(-(((X - (c + 0.45 * R)) / (0.07 * R)) ** 2 + ((Y - (c + 0.40 * R)) / (0.05 * R)) ** 2))
+    C.over(color(S, S, '#ffffff'), np.clip(hl * 0.30 + hl2 * 0.18, 0, 1) * aa(R * 0.96))
+    C.save('12_hal_auge_linse.png', fill=(0.05, 0.05, 0.05))
+    # --- light: emissive lens + bloom (premultiplied colour stored as rgb/alpha)
+    t = np.clip(r / (R * 0.96), 0, 1)
+    core = grad_stops(t, [(0, '#fff6c8'), (0.05, '#ffd860'), (0.12, '#ff9a1a'), (0.22, '#ff2c10'),
+                          (0.50, '#d00808'), (0.80, '#7a0000'), (1.0, '#3a0000')])
+    inside = aa(R * 0.96)
+    bloom = (np.exp(-np.clip(r - R * 0.9, 0, None) / (0.16 * R)) * 0.55
+             + np.exp(-np.clip(r - R * 0.9, 0, None) / (0.45 * R)) * 0.18) * ss(c, c * 0.82, r)
+    bloom *= 0.30 + 0.70 * ss(R * 1.0, R * 1.18, r)          # only a faint red sheen on the chrome ring
+    emis = core * inside[..., None] + hexc('#ff1a0a') * (bloom * (1 - inside))[..., None]
+    a = np.clip(emis.max(-1), 0, 1)
+    save_rgba('13_hal_auge_leuchten.png', emis / np.maximum(a, 1e-4)[..., None], a)
+
+
 if __name__ == '__main__':
-    which = sys.argv[1:] or ['planets', 'stars', 'milky', 'mono', 'ship', 'station', 'interior', 'chairs']
-    for k, fn in [('planets', make_planets), ('stars', stars), ('milky', milkyway), ('mono', monolith),
+    which = sys.argv[1:] or ['eye', 'planets', 'stars', 'milky', 'mono', 'ship', 'station', 'interior', 'chairs']
+    for k, fn in [('eye', hal_eye), ('planets', make_planets), ('stars', stars), ('milky', milkyway), ('mono', monolith),
                   ('ship', ship), ('station', station), ('interior', interior), ('chairs', chairs)]:
         if k in which:
             fn()
