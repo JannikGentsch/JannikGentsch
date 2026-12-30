@@ -181,7 +181,7 @@ SHAPE = shapes.build(ND)
 
 class World:
     """`p` in scenes.py: the song's voices, physical constants, and a few verbs."""
-    BASE = dict(curl=.15, drag=.95, dust=1., emit=0, pull=0., spin=0., twist=.2, width=10., hcurl=.2, hdrag=1., form=0., lock=0., spec=0., shed=0, wind=0., expose=1., time=1., tear=0., trail=.42, open=0., mirror=0, echo=0, paper=False, travel=0., unfold=1., lid=1., pupil=.3)
+    BASE = dict(curl=.15, drag=.95, dust=1., emit=0, pull=0., spin=0., twist=.2, width=10., hcurl=.2, hdrag=1., form=0., lock=0., spec=0., shed=0, wind=0., expose=1., time=1., tear=0., trail=.42, open=0., mirror=0, echo=0, paper=False, travel=0., unfold=1., grow=1., mode=0)
     SHOW = ("time", "curl", "drag", "form", "pull", "width", "trail", "tear")
 
     def __init__(s):
@@ -189,7 +189,7 @@ class World:
         s.tx, s.txp, s.tv = (np.zeros((NF, 3), np.float32) for _ in range(3)); s.age = np.ones(NF, np.float32); s.life = np.zeros(NF, np.float32); s.tw = np.zeros(NF, np.float32); s.ptr = 0
         s.hx = np.zeros((NH, 3)); s.hv = np.zeros((NH, 3)); s.hage = np.full(NH, 9999.); s.hlife = np.zeros(NH); s.hph = rng.random(NH) * 6.28; s.hsp = np.zeros(NH); s.hrad = rng.uniform(.35, 1.25, NH); s.hid = np.zeros(NH, int)
         s.hw = rng.choice([.08, .3, .5, .75, 1.], NH, p=[.25, .25, .22, .18, .10]); s.htw = rng.uniform(.35, .8, NH); s.c = np.zeros(3); s.goal = np.zeros(3); s.n = 0; s.log = []; s.m = np.zeros((1, 3)); s.mr = 200.; s.frame = 0; s.lt = 0.; s.cloud = "cell"; s.size = 250.; s.fired = (0, -9.)
-        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.grow = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.
+        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.
 
     # verbs -------------------------------------------------------
     def mark(s):                                                             # remember which line of scenes.py just acted; the first (kicks) wins

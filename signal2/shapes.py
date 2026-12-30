@@ -13,33 +13,24 @@ def build(n):
     y = 2 * u - 1; a = y * 7.5 + np.where(v < .5, 0, np.pi); k = w > .62; yq = np.round(y * 30) / 30; l = 2 * q - 1; S["helix"] = still(st(np.where(k, .34 * np.cos(yq * 7.5) * l, .34 * np.cos(a)), np.where(k, yq, y), np.where(k, .34 * np.sin(yq * 7.5) * l, .34 * np.sin(a))) + (g3 * np.where(k, .003, .014)[:, None]).astype(np.float32))
     g = np.linspace(-1, 1, 6); c = g[R.integers(0, 6, (n, 3))]; c[np.arange(n), R.integers(0, 3, n)] = R.uniform(-1, 1, n); S["cube"] = still((c * .8 + g3 * .003).astype(np.float32))
 
-    # eye: iris fibres, pupil rim, lids; whatever the lid covers gathers along its edge
-    fib = np.floor(v * 190) / 190 * TAU + R.normal(0, .004, n); rad = u ** .8; kind = w; ex = R.uniform(-1.35, 1.35, n); ey = R.uniform(-1, 1, n); lash = np.floor(q * 46) / 46 * 2.5 - 1.25
-    def eye(t, p):
-        lid, pu = p.lid, p.pupil; ro = .60; r = pu + (ro - pu) * rad; a = fib + .10 * np.sin(rad * 9 + fib * 6); X = r * np.cos(a); Y = r * np.sin(a); Z = -.10 * (1 - rad)
-        m = kind > .60; X = np.where(m, pu * np.cos(th), X); Y = np.where(m, pu * np.sin(th), Y); m = kind > .66; X = np.where(m, ro * np.cos(th), X); Y = np.where(m, ro * np.sin(th), Y)
-        edge = lambda x: .74 * lid * np.clip(1 - (x / 1.35) ** 2, 0, 1) ** .8; m = kind > .72; X = np.where(m, ex, X); s = np.sign(ey); Y = np.where(m, s * edge(ex), Y); m = kind > .84; Y = np.where(m, Y + s * .035 * np.floor(1 + 4 * q) * (.4 + lid), Y); e = edge(X); Y = np.where(kind <= .72, np.clip(Y, -e, e), Y)
-        m = kind > .93; h = rad * (.13 + .10 * lid); X = np.where(m, lash * (1 + h * .7), X); Y = np.where(m, -edge(lash) - h, Y); return st(X, Y, np.where(kind <= .72, Z, .16 * X * X))
-    S["eye"] = eye
+    # gyro: nested rings with ticks. at unfold=0 they all lie edge-on in one line
+    gk = R.choice(10, n, p=(np.arange(10) + 4) / (np.arange(10) + 4).sum()); gr0 = .16 + gk * .095; gt = np.where(w < .62, th, np.floor(v * (24 + gk * 8)) / (24 + gk * 8) * TAU); gd = np.where(w < .62, np.where(q < .5, 0, .016), .016 + .045 * u * (1 + (np.floor(v * (24 + gk * 8)) % 4 == 0)))
+    def gyro(t, p):
+        r = (gr0 + gd) * (.75 + .25 * p.unfold) * (1 + .10 * p.bands[gk + 2] * p.unfold); X, Y, Z = r * np.cos(gt), 0 * r, r * np.sin(gt); a = p.unfold * (.35 + gk * .31 + t * (.35 + .07 * gk) * (1 - 2 * (gk % 2))); b = p.unfold * (gk * .7 + t * .23); Y, Z = Y * np.cos(a) - Z * np.sin(a), Y * np.sin(a) + Z * np.cos(a); X, Y = X * np.cos(b) - Y * np.sin(b), X * np.sin(b) + Y * np.cos(b); return st(X, Y, Z) + (g3 * .002).astype(np.float32)
+    S["gyro"] = gyro
 
-    # jellyfish
-    ten = R.integers(0, 22, n); ta = ten / 22 * TAU; tl = u ** .8
-    def jelly(t, p):
-        beat = np.sin(t * TAU / 1.5); sq = 1 + .16 * beat; rr = np.sin(u * 1.75) * .62 * (1 + (sq - 1) * u ** 2 * 1.6); rib = np.where(v < .55, np.floor(v / .55 * 28) / 28 * TAU, th); X = rr * np.cos(rib); Z = rr * np.sin(rib); Y = -.62 * np.cos(u * 1.75) * (1.05 - .1 * beat) - .1
-        m = w > .52; ph = tl * 7 - t * 2.6 + ten; R0 = .56 * (1 + (sq - 1)) * (1 - .35 * tl); X = np.where(m, R0 * np.cos(ta) + .07 * tl * np.sin(ph), X); Z = np.where(m, R0 * np.sin(ta) + .07 * tl * np.cos(ph * .8), Z); Y = np.where(m, tl * 1.25, Y)
-        m = w > .88; ph = tl * 9 - t * 3 + np.floor(v * 4); rr = .10 + .10 * np.sin(tl * 24 + t * 2); X = np.where(m, rr * np.cos(np.floor(v * 4) * 1.57 + q) + .06 * np.sin(ph), X); Z = np.where(m, rr * np.sin(np.floor(v * 4) * 1.57 + q), Z); Y = np.where(m, -.3 + tl * 1.15, Y); return st(X, Y - .15, Z)
-    S["jelly"] = jelly
+    # chladni: sand on a sounding plate, gathering where nothing moves
+    fld = lambda x, y, a, b: np.cos(a * np.pi * x) * np.cos(b * np.pi * y) - np.cos(b * np.pi * x) * np.cos(a * np.pi * y); MODES = [(1, 3), (2, 5), (3, 4), (1, 6), (4, 7), (3, 8), (5, 6), (2, 9)]; CH = []
+    for a, b in MODES:
+        x, y = R.uniform(-1, 1, (2, n * 8)); k = np.flatnonzero(R.random(n * 8) < np.exp(-(fld(x, y, a, b) / .07) ** 2))[:int(n * .72)]; k = R.choice(k, int(n * .72)); k = k[np.argsort(np.floor(np.argsort(np.argsort(x[k])) / len(k) * 40) * 4 + y[k])]; gx, gy = R.uniform(-1, 1, (2, n - len(k))); m = R.random(len(gx)) < .5; gx = np.where(m, np.round(gx * 14) / 14, gx); gy = np.where(m, gy, np.round(gy * 14) / 14); CH.append((np.r_[x[k], gx], np.r_[y[k], gy], np.r_[np.zeros(len(k)), fld(gx, gy, a, b)]))
+    def chladni(t, p): x, y, h = CH[int(p.mode) % 8]; return st(x, .16 * h * np.sin(t * TAU / 1.5), y)
+    S["chladni"] = chladni
 
-    # tree
-    seg = []
-    def branch(o, d, L, lv, b0):
-        e = o + d * L; seg.append((o, e, lv, b0, b0 + 1 / 9)); 
-        if lv < 8:
-            for _ in range(2 if lv else 3): k = d + R.normal(0, .42 if lv else .3, 3); k[1] -= .12; k /= np.linalg.norm(k); branch(e, k, L * R.uniform(.70, .84), lv + 1, b0 + 1 / 9)
-    branch(np.array([0, .95, 0.]), np.array([0, -1., 0]), .46, 0, 0.); A, B = np.array([s[0] for s in seg]), np.array([s[1] for s in seg]); lv = np.array([s[2] for s in seg]); b0 = np.array([s[3] for s in seg]); pr = np.linalg.norm(B - A, axis=1) * (1.55 ** -lv + .10); j = R.choice(len(seg), n, p=pr / pr.sum())
-    trunk = .036 * .62 ** lv[j]; TP = A[j] + (B - A)[j] * u[:, None] + g3 * trunk[:, None] * .6; TB = b0[j] + u / 9
-    def tree(t, p): X = TP.copy(); h = np.clip(.95 - X[:, 1], 0, 2); X[:, 0] += .035 * h ** 2 * np.sin(t * 1.3 + X[:, 1] * 2); m = TB > p.grow * 1.05; X[m] = [0, .95, 0]; X[m] += g3[m] * [.35, .01, .35]; return X.astype(np.float32)
-    S["tree"] = tree
+    # hopf: linked circles filling space, turning through each other; grow draws them
+    lat = R.choice(5, n, p=[.10, .16, .22, .26, .26]); fn = np.array([6, 12, 18, 24, 30])[lat]; hp = np.floor(v * fn) / fn * TAU; ht = np.array([.35, .75, 1.15, 1.55, 1.95])[lat]
+    def hopf(t, p):
+        ps = np.minimum(u, p.grow * 1.02) * TAU; a, b = np.cos(ht / 2), np.sin(ht / 2); f = hp + t * .25; x1, x2, x3, x4 = a * np.cos(ps + f), a * np.sin(ps + f), b * np.cos(ps), b * np.sin(ps); c = t * .22; x1, x4 = x1 * np.cos(c) - x4 * np.sin(c), x1 * np.sin(c) + x4 * np.cos(c); k = 1 / (1.06 - x4); X, Y, Z = x1 * k, x2 * k, x3 * k; r = np.sqrt(X * X + Y * Y + Z * Z) + 1e-6; g = 1.15 * np.tanh(r * .62) / r; return st(X * g, Z * g, Y * g) + (g3 * .0022).astype(np.float32)
+    S["hopf"] = hopf
 
     # tesseract
     C = np.array([[x, y, z, k] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1) for k in (-1, 1)], float); E = [(a, b) for a in range(16) for b in range(a + 1, 16) if np.abs(C[a] - C[b]).sum() == 2]; ed = np.array(E)[R.integers(0, 32, n)]; P4 = C[ed[:, 0]] + (C[ed[:, 1]] - C[ed[:, 0]]) * u[:, None]; m = w > .9; P4[m] *= (np.floor(q[m] * 5) / 5)[:, None]
@@ -68,28 +59,24 @@ def build(n):
         return st(r * np.cos(tt + z * .0006) + bend * .8 * np.sin(t * .6), r * np.sin(tt + z * .0006) + bend * .7 * np.cos(t * .47), (z - 420) / 420)
     S["tunnel"] = tunnel
 
-    # whale: head at +x, swimming; grooves along the belly, flukes, long fins
-    ws = u ** .9; line = w < .50; wa = np.where(line, np.floor(v * 34) / 34 * TAU, th); part = q
-    prof = lambda s: .245 * np.clip(s / .30, 0, 1) ** .42 * np.clip((1.02 - s) / .72, 0, 1) ** 1.25 + .012
-    def whale(t, p):
-        ph = t * TAU / 3; swim = lambda s: .16 * np.clip(s - .25, 0, 1) ** 1.5 * np.sin(ph - s * 2.6) * 2.2 + .02 * np.sin(ph); r = prof(ws); X = 1.05 - 2 * ws; low = np.clip(np.sin(wa), 0, 1); Y = r * np.sin(wa) * (.92 + .16 * low * (ws < .45)) + swim(ws); Z = r * np.cos(wa) * .95
-        m = part > .80; k = v * 2 - 1; c = u ** .7; edge = np.where(w < .5, np.round(c * 5) / 5, c); X = np.where(m, -.86 - .30 * np.abs(k) ** 1.5 - .20 * (1 - edge) * (1 - np.abs(k) ** 1.7), X); Y = np.where(m, swim(1.) + .10 * np.abs(k) * np.sin(ph - 3.4), Y); Z = np.where(m, k * .42, Z)
-        m = part > .88; sd = np.where(v < .5, -1, 1); k = (v * 2) % 1; X = np.where(m, .44 - .34 * k - .15 * (edge - .5) * (1 - k ** 3), X); Y = np.where(m, .13 + .20 * k + .16 * k * np.sin(ph * .5 + .6), Y); Z = np.where(m, sd * (.20 + .46 * k), Z)
-        m = part > .955; k = u; X = np.where(m, 1.03 - .52 * k, X); Y = np.where(m, .02 + .10 * np.sin(k * 2.6) + swim(.0), Y); Z = np.where(m, sd * prof(.01 + .26 * k) * .97, Z); m = part > .99; X = np.where(m, .50, X); Y = np.where(m, .035, Y); Z = np.where(m, sd * .238, Z); return st(X, Y, Z) + (g3 * .0025).astype(np.float32)
-    S["whale"] = whale
+    # silk: one woven band, twisting through itself
+    su, sv = u * 2 - 1, v * 2 - 1; sv = np.where(w < .50, np.round(sv * 9) / 9, np.where(w < .62, np.sign(sv), sv)); su = np.where((w > .62) & (w < .86), np.round(su * 36) / 36, su)
+    def silk(t, p):
+        tw = 1.5 * np.sin(su * 1.7 + t * .45) + su * 1.6 + t * .15; wd = .40 * (1 - .55 * su ** 4) * (1 + .15 * np.sin(su * 7 - t * 2)); cy_ = .30 * np.sin(su * 2.9 - t * 1.05) + .05 * np.sin(su * 9 + sv * 2 - t * 2.1); cz = .34 * np.cos(su * 2.3 + t * .6); return st(1.12 * su + .1 * np.sin(sv * 2 + t), cy_ + sv * wd * np.cos(tw), cz + sv * wd * np.sin(tw)) + (g3 * .002).astype(np.float32)
+    S["silk"] = silk
 
-    # flower: four whorls of petals that open one after the other; bud at unfold=0
-    wh = R.choice(4, n, p=[.16, .22, .29, .33]); num = np.array([5, 6, 8, 9])[wh]; pet = np.floor(v * num); pa = pet / num * TAU + wh * .55; kind2 = R.random(n); across = R.uniform(-1, 1, n); across = np.where(kind2 < .42, np.round(across * 4.5) / 4.5, np.where(kind2 < .62, np.sign(across), across)); pl = np.array([.52, .72, .94, 1.12])[wh]; uu2 = u ** .85
-    def flower(t, p):
-        o = np.clip(p.unfold * 1.45 - .15 * (3 - wh), 0, 1.08); o = o * o * (3 - 2 * np.minimum(o, 1)); A0 = .62 + .35 * o; B0 = -1.45 + 2.35 * o; B0 = np.where(np.abs(B0) < .05, .05, B0); L = pl * uu2; aa = A0 + B0 * uu2; r = .035 + pl * (np.cos(A0) - np.cos(aa)) / B0; h = pl * (np.sin(aa) - np.sin(A0)) / B0
-        wid = pl * .36 * np.sin(np.pi * np.clip(uu2, 0, 1) ** .75) ** .8 * across * (1.05 - .15 * o); an = pa + (1 - o) * uu2 * .9; r2 = r - .5 * wid * wid / (np.abs(r) + .16) * (1.3 - .7 * o); X = r2 * np.cos(an) - wid * np.sin(an); Z = r2 * np.sin(an) + wid * np.cos(an); Y = -h - .10 * (across ** 2) * uu2 * o
-        m = kind2 > .93; k = np.floor(v * 40) * 2.39996; sr = .22 * np.sqrt((np.floor(v * 40) + .5) / 40) * (.4 + .6 * p.unfold); s_ = np.where(w > .5, 1., uu2); X = np.where(m, sr * np.cos(k) * s_, X); Z = np.where(m, sr * np.sin(k) * s_, Z); Y = np.where(m, -.34 * s_, Y)
-        m = kind2 > .965; k = u; X = np.where(m, .05 * np.sin(k * 3 + t * .6) * k, X); Z = np.where(m, .015 * np.cos(th), Z); Y = np.where(m, k * 1.5, Y); return st(X, Y + .30, Z) + (g3 * .003).astype(np.float32)
-    S["flower"] = flower
+    # crystal: a sphere of triangles around a bright core; unfold drives the facets apart and turns them
+    G = (1 + 5 ** .5) / 2; V = np.array([[-1, G, 0], [1, G, 0], [-1, -G, 0], [1, -G, 0], [0, -1, G], [0, 1, G], [0, -1, -G], [0, 1, -G], [G, 0, -1], [G, 0, 1], [-G, 0, -1], [-G, 0, 1]]); V /= np.linalg.norm(V[0]); FC = [(a, b, c) for a in range(12) for b in range(a + 1, 12) for c in range(b + 1, 12) if max(np.linalg.norm(V[a] - V[b]), np.linalg.norm(V[b] - V[c]), np.linalg.norm(V[a] - V[c])) < 1.1]
+    T3 = []
+    for a, b, c in FC: a, b, c = V[a], V[b], V[c]; T3 += [(a, b, c)]
+    T3 = np.array(T3); cen = T3.mean(1); nor = cen / np.linalg.norm(cen, axis=1)[:, None]; fi = R.integers(0, 20, n); i0 = R.integers(0, 3, n); lay = np.where(w < .74, 0, np.where(w < .94, 1, 2)); A_, B_, C_ = T3[fi, i0], T3[fi, (i0 + 1) % 3], T3[fi, (i0 + 2) % 3]; e_ = A_ + (B_ - A_) * u[:, None]; s1 = np.where(q < .42, .004 * w, np.where(q < .72, np.floor(v * 3) / 3 * .75, v ** .5))[:, None]; loc = (e_ - cen[fi]) * (1 - s1) * .97; fo, fc = nor[fi], cen[fi]; tw_ = R.uniform(-1, 1, 20)[fi]; far = R.uniform(.7, 1.25, 20)[fi]
+    def crystal(t, p):
+        o = p.unfold; ang = (o * 2.2 * tw_ + (lay == 1) * .5)[:, None]; L = loc * np.cos(ang) + np.cross(fo, loc) * np.sin(ang); tip = (o * 1.3 * tw_)[:, None]; k = np.cross(fo, [.36, .48, .8]); k /= np.linalg.norm(k, axis=1)[:, None]; L = L * np.cos(tip) + np.cross(k, L) * np.sin(tip) + k * (k * L).sum(1)[:, None] * (1 - np.cos(tip)); sc = np.array([.74, .36, .13])[lay]; push = 1 + o * far * np.array([1., 1.5, .4])[lay]; return ((fc * push[:, None] + L) * sc[:, None] + g3 * .0022).astype(np.float32)
+    S["crystal"] = crystal
 
-    # city: 10 x 10 towers, each one a band of the spectrum
+    # columns: 10 x 10 bars, each one a band of the spectrum
     ix, iz = R.integers(0, 10, (2, n)); hs = .55 + .45 * np.sin(ix * 2.3 + iz * 1.7); bi = np.clip((np.hypot(ix - 4.5, iz - 4.5) * 2.3).astype(int), 0, 15); side = R.integers(0, 4, n); uu = np.where(w < .55, np.round(u), u); cx = np.where(side % 2 == 0, uu, side // 2); cz = np.where(side % 2 == 0, side // 2, uu); hh = np.where((w > .55) & (w < .8), np.floor(q * 5) / 5, np.where(w >= .8, 1., q))
-    def city(t, p): H = (.10 + .60 * p.bands[bi]) * hs; return st((ix - 4.5 + (cx - .5) * .60) / 5, .45 - hh * H, (iz - 4.5 + (cz - .5) * .60) / 5)
-    S["city"] = city
+    def columns(t, p): H = (.10 + .60 * p.bands[bi]) * hs; return st((ix - 4.5 + (cx - .5) * .60) / 5, .45 - hh * H, (iz - 4.5 + (cz - .5) * .60) / 5)
+    S["columns"] = columns
 
     return S
