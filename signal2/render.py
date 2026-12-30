@@ -189,7 +189,7 @@ class World:
         s.tx, s.txp, s.tv = (np.zeros((NF, 3), np.float32) for _ in range(3)); s.age = np.ones(NF, np.float32); s.life = np.zeros(NF, np.float32); s.tw = np.zeros(NF, np.float32); s.ptr = 0
         s.hx = np.zeros((NH, 3)); s.hv = np.zeros((NH, 3)); s.hage = np.full(NH, 9999.); s.hlife = np.zeros(NH); s.hph = rng.random(NH) * 6.28; s.hsp = np.zeros(NH); s.hrad = rng.uniform(.35, 1.25, NH); s.hid = np.zeros(NH, int)
         s.hw = rng.choice([.08, .3, .5, .75, 1.], NH, p=[.25, .25, .22, .18, .10]); s.htw = rng.uniform(.35, .8, NH); s.c = np.zeros(3); s.goal = np.zeros(3); s.n = 0; s.log = []; s.m = np.zeros((1, 3)); s.mr = 200.; s.frame = 0; s.lt = 0.; s.cloud = "cell"; s.size = 250.; s.fired = (0, -9.)
-        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.
+        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.; s.since = 0.
 
     # verbs -------------------------------------------------------
     def mark(s):                                                             # remember which line of scenes.py just acted; the first (kicks) wins
@@ -198,7 +198,9 @@ class World:
     def once(s, a): return s.prev < a <= s.lt or (a == 0 and s.first)
     def every(s, dt): return int(s.lt / dt + 1e-6) != int(s.prev / dt + 1e-6) or s.first
     def hit(s, kind): s.force = s.now.get(kind, 0.); return kind in s.now
-    def shape(s, name, size): s.size = size if name != s.cloud else s.size + (size - s.size) * .25; s.cloud = name
+    def shape(s, name, size):
+        if name != s.cloud: s.since = s.clock
+        s.size = size if name != s.cloud else s.size + (size - s.size) * .25; s.cloud = name
     def clear(s): s.hage[:] = 9999; s.age[:] = 1; s.life[:] = 0
     def feedback(s, zoom, roll): s.warp = (zoom, roll)
     def camera(s, dist=1.1, pitch=0., roll=0., y=0.): s.want = [dist, pitch, roll, y]

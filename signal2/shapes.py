@@ -16,7 +16,7 @@ def build(n):
     # gyro: nested rings with ticks. at unfold=0 they all lie edge-on in one line
     gk = R.choice(10, n, p=(np.arange(10) + 4) / (np.arange(10) + 4).sum()); gr0 = .16 + gk * .095; gt = np.where(w < .62, th, np.floor(v * (24 + gk * 8)) / (24 + gk * 8) * TAU); gd = np.where(w < .62, np.where(q < .5, 0, .016), .016 + .045 * u * (1 + (np.floor(v * (24 + gk * 8)) % 4 == 0)))
     def gyro(t, p):
-        r = (gr0 + gd) * (.75 + .25 * p.unfold) * (1 + .10 * p.bands[gk + 2] * p.unfold); X, Y, Z = r * np.cos(gt), 0 * r, r * np.sin(gt); a = p.unfold * (.35 + gk * .31 + t * (.35 + .07 * gk) * (1 - 2 * (gk % 2))); b = p.unfold * (gk * .7 + t * .23); Y, Z = Y * np.cos(a) - Z * np.sin(a), Y * np.sin(a) + Z * np.cos(a); X, Y = X * np.cos(b) - Y * np.sin(b), X * np.sin(b) + Y * np.cos(b); return st(X, Y, Z) + (g3 * .002).astype(np.float32)
+        r = (gr0 + gd) * (.75 + .25 * p.unfold) * (1 + .10 * p.bands[gk + 2] * p.unfold); X, Y, Z = r * np.cos(gt), 0 * r, r * np.sin(gt); wrap = lambda q: (q + np.pi) % TAU - np.pi; ra = (.35 + .07 * gk) * (1 - 2 * (gk % 2)); t0 = p.since; a = p.unfold * (wrap(.35 + gk * .31 + t0 * ra) + (t - t0) * ra); b = p.unfold * (wrap(gk * .7 + t0 * .23) + (t - t0) * .23); Y, Z = Y * np.cos(a) - Z * np.sin(a), Y * np.sin(a) + Z * np.cos(a); X, Y = X * np.cos(b) - Y * np.sin(b), X * np.sin(b) + Y * np.cos(b); return st(X, Y, Z) + (g3 * .002).astype(np.float32)
     S["gyro"] = gyro
 
     # chladni: sand on a sounding plate, gathering where nothing moves
