@@ -158,7 +158,7 @@ def grow():
             if kind == "snap" and t > 100: g.tendril(p, a, room * .35, t, side)
         elif habit == "tendril":
             if kind == "beat": g.tendril(p, a, room * R.uniform(.9, 1.3), t, side)
-            if kind == "tone": g.dot((p[0] + np.cos(a) * room * .2, p[1] + np.sin(a) * room * .2), .02, t)
+            if kind == "tone": q, _ = g.seg(p, a, side * 1.5, room * .22, t, .2, .002, .6); g.dot(q, .016, t + .2)
             if bar and n % 4 == 0: q, _ = g.seg(p, a, 0, room * .55, t, .6, .003, .3); g.flower(q, room * .30, t + .5)
         elif habit == "branch":
             if kind == "kick": g.branch(p, a, room * .30, t, 6, .014)
@@ -281,7 +281,7 @@ TIP = np.random.default_rng(2).normal(0, 1, (900, 2))
 
 
 def frame(t):
-    img[:] = 0; cam = lambda q: np.array([np.interp(q, T, CAM[:, i]) for i in range(5)]); cx, cy, lz, a, w = cam(t); q0, q1 = cam(t - .4 / FPS), cam(t + .4 / FPS); kick, bass, pad, snap = (at(k, t) for k in ("kick", "bass", "pad", "snap"))
+    img[:] = 0; cam = lambda q: np.array([np.interp(q, T, CAM[:, i]) for i in range(5)]); cx, cy, lz, a, w = cam(t); q0, q1 = cam(t - .22 / FPS), cam(t + .22 / FPS); kick, bass, pad, snap = (at(k, t) for k in ("kick", "bass", "pad", "snap"))
     z = np.exp(lz) * (1 + .018 * kick * (1 - w)); ca, sa = np.cos(a), np.sin(a); d = (q0 - q1)[:2]; mx, my = z * (ca * d[0] - sa * d[1]), z * (sa * d[0] + ca * d[1]); oy = OY * (1 - w) + H * .5 * w; tip = float(s_at(t))
     rate = 5 + 25 * w; ts = t - np.arange(200) * .02; wave = np.interp(ts, T, S["kick"], left=0).astype(np.float32); light = np.interp(t, ST, [s[6] for s in SECTIONS]); old = .42 + .50 * w
     w0 = 1.9 * light * (z / 560) ** 1.15 * (.80 + .35 * bass + .15 * pad); n = int(np.searchsorted(BORN, t)); sid = int(t / .1875)
