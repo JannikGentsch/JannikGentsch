@@ -68,32 +68,28 @@ def build(n):
         return st(r * np.cos(tt + z * .0006) + bend * .8 * np.sin(t * .6), r * np.sin(tt + z * .0006) + bend * .7 * np.cos(t * .47), (z - 420) / 420)
     S["tunnel"] = tunnel
 
-    # bird
-    sp = R.uniform(-1, 1, n); sp = np.sign(sp) * np.abs(sp) ** .8; fe = np.floor(v * 9) / 9
-    def bird(t, p):
-        s = np.abs(sp); ph = t * TAU / 1.5; flap = np.sin(ph - s * 1.3); ch = .36 * (1 - s ** 2.2) + .06; X = sp * 1.15 * (1 - .10 * np.abs(flap)); Z = -.30 * s ** 1.6 + (fe - .3) * ch * 1.25 - .10; Y = -.48 * s ** 1.35 * flap + .05 * np.sin(ph) + .02 * np.sin(fe * 20)
-        m = w > .80; b = u * 2 - 1; rr = .085 * np.sqrt(np.clip(1 - b * b, 0, 1)); X = np.where(m, rr * np.cos(th), X); Y = np.where(m, rr * np.sin(th) + .05 * np.sin(ph), Y); Z = np.where(m, b * .52 - .05, Z); m = w > .93; X = np.where(m, (v - .5) * .5 * u, X); Y = np.where(m, .05 * np.sin(ph - 1) * u, Y); Z = np.where(m, -.5 - u * .38, Z); return st(X, Y, -Z)
-    S["bird"] = bird
+    # whale: head at +x, swimming; grooves along the belly, flukes, long fins
+    ws = u ** .9; line = w < .50; wa = np.where(line, np.floor(v * 34) / 34 * TAU, th); part = q
+    prof = lambda s: .245 * np.clip(s / .30, 0, 1) ** .42 * np.clip((1.02 - s) / .72, 0, 1) ** 1.25 + .012
+    def whale(t, p):
+        ph = t * TAU / 3; swim = lambda s: .16 * np.clip(s - .25, 0, 1) ** 1.5 * np.sin(ph - s * 2.6) * 2.2 + .02 * np.sin(ph); r = prof(ws); X = 1.05 - 2 * ws; low = np.clip(np.sin(wa), 0, 1); Y = r * np.sin(wa) * (.92 + .16 * low * (ws < .45)) + swim(ws); Z = r * np.cos(wa) * .95
+        m = part > .80; k = v * 2 - 1; c = u ** .7; edge = np.where(w < .5, np.round(c * 5) / 5, c); X = np.where(m, -.86 - .30 * np.abs(k) ** 1.5 - .20 * (1 - edge) * (1 - np.abs(k) ** 1.7), X); Y = np.where(m, swim(1.) + .10 * np.abs(k) * np.sin(ph - 3.4), Y); Z = np.where(m, k * .42, Z)
+        m = part > .88; sd = np.where(v < .5, -1, 1); k = (v * 2) % 1; X = np.where(m, .44 - .34 * k - .15 * (edge - .5) * (1 - k ** 3), X); Y = np.where(m, .13 + .20 * k + .16 * k * np.sin(ph * .5 + .6), Y); Z = np.where(m, sd * (.20 + .46 * k), Z)
+        m = part > .955; k = u; X = np.where(m, 1.03 - .52 * k, X); Y = np.where(m, .02 + .10 * np.sin(k * 2.6) + swim(.0), Y); Z = np.where(m, sd * prof(.01 + .26 * k) * .97, Z); m = part > .99; X = np.where(m, .50, X); Y = np.where(m, .035, Y); Z = np.where(m, sd * .238, Z); return st(X, Y, Z) + (g3 * .0025).astype(np.float32)
+    S["whale"] = whale
+
+    # flower: four whorls of petals that open one after the other; bud at unfold=0
+    wh = R.choice(4, n, p=[.16, .22, .29, .33]); num = np.array([5, 6, 8, 9])[wh]; pet = np.floor(v * num); pa = pet / num * TAU + wh * .55; kind2 = R.random(n); across = R.uniform(-1, 1, n); across = np.where(kind2 < .42, np.round(across * 4.5) / 4.5, np.where(kind2 < .62, np.sign(across), across)); pl = np.array([.52, .72, .94, 1.12])[wh]; uu2 = u ** .85
+    def flower(t, p):
+        o = np.clip(p.unfold * 1.45 - .15 * (3 - wh), 0, 1.08); o = o * o * (3 - 2 * np.minimum(o, 1)); A0 = .62 + .35 * o; B0 = -1.45 + 2.35 * o; B0 = np.where(np.abs(B0) < .05, .05, B0); L = pl * uu2; aa = A0 + B0 * uu2; r = .035 + pl * (np.cos(A0) - np.cos(aa)) / B0; h = pl * (np.sin(aa) - np.sin(A0)) / B0
+        wid = pl * .36 * np.sin(np.pi * np.clip(uu2, 0, 1) ** .75) ** .8 * across * (1.05 - .15 * o); an = pa + (1 - o) * uu2 * .9; r2 = r - .5 * wid * wid / (np.abs(r) + .16) * (1.3 - .7 * o); X = r2 * np.cos(an) - wid * np.sin(an); Z = r2 * np.sin(an) + wid * np.cos(an); Y = -h - .10 * (across ** 2) * uu2 * o
+        m = kind2 > .93; k = np.floor(v * 40) * 2.39996; sr = .22 * np.sqrt((np.floor(v * 40) + .5) / 40) * (.4 + .6 * p.unfold); s_ = np.where(w > .5, 1., uu2); X = np.where(m, sr * np.cos(k) * s_, X); Z = np.where(m, sr * np.sin(k) * s_, Z); Y = np.where(m, -.34 * s_, Y)
+        m = kind2 > .965; k = u; X = np.where(m, .05 * np.sin(k * 3 + t * .6) * k, X); Z = np.where(m, .015 * np.cos(th), Z); Y = np.where(m, k * 1.5, Y); return st(X, Y + .30, Z) + (g3 * .003).astype(np.float32)
+    S["flower"] = flower
 
     # city: 10 x 10 towers, each one a band of the spectrum
     ix, iz = R.integers(0, 10, (2, n)); hs = .55 + .45 * np.sin(ix * 2.3 + iz * 1.7); bi = np.clip((np.hypot(ix - 4.5, iz - 4.5) * 2.3).astype(int), 0, 15); side = R.integers(0, 4, n); uu = np.where(w < .55, np.round(u), u); cx = np.where(side % 2 == 0, uu, side // 2); cz = np.where(side % 2 == 0, side // 2, uu); hh = np.where((w > .55) & (w < .8), np.floor(q * 5) / 5, np.where(w >= .8, 1., q))
     def city(t, p): H = (.10 + .60 * p.bands[bi]) * hs; return st((ix - 4.5 + (cx - .5) * .60) / 5, .45 - hh * H, (iz - 4.5 + (cz - .5) * .60) / 5)
     S["city"] = city
 
-    # a body: tapered limbs on a skeleton, posed by the beat
-    J = dict(torso=("pel", "neck", .135, .165), hips=("hipL", "hipR", .100, .100), head=("skull", "crown", .085, .085), aL=("shL", "elL", .052, .042), bL=("elL", "haL", .040, .026), aR=("shR", "elR", .052, .042), bR=("elR", "haR", .040, .026), lL=("hipL", "knL", .080, .055), mL=("knL", "anL", .054, .034), lR=("hipR", "knR", .080, .055), mR=("knR", "anR", .054, .034), fL=("anL", "toL", .034, .028), fR=("anR", "toR", .034, .028))
-    wt = np.array([5.2, 1, 1.9, 1.5, 1.2, 1.5, 1.2, 2.4, 1.9, 2.4, 1.9, .5, .5]); bone = R.choice(13, n, p=wt / wt.sum()); names = list(J); bs = R.uniform(-1, 1, n)
-    #        arm L (shoulder, elbow)  arm R   lean  hip  knee L  knee R   (angles from hanging down, outward)
-    POSES = np.array([[2.6, .3, .6, 1.4, .10, .10, .1, .7], [1.5, 1.5, 1.5, 1.5, -.05, -.12, .5, .5], [.6, 1.4, 2.6, .3, -.12, -.12, .7, .1], [2.7, -.5, 2.7, -.5, 0, .0, .15, .15], [1.57, 0, .3, 2.2, .18, .16, .0, 1.0], [.9, 2.3, .9, 2.3, .0, .10, .6, .6], [.3, 2.2, 1.57, 0, -.18, -.16, 1.0, .0], [2.2, .9, 2.2, .9, .05, 0, .3, .3]])
-    STILL = np.array([.13, .10, .13, .10, 0, 0, .02, .02]); LIFT = np.array([1.95, .25, 1.95, .25, 0, 0, .02, .02])
-    def body(t, p):
-        if p.mode == "dance": b = p.t / .375; k = int(b); e = min((b - k) / .45, 1); e = e * e * (3 - 2 * e); P = POSES[(k * 3) % 8] * (1 - e) + POSES[(k * 3 + 3) % 8] * e; bob = .05 * np.sin((b - k) * np.pi)
-        else: P = STILL * (1 - p.lift) + LIFT * p.lift; bob = .006 * np.sin(p.t * 1.6)
-        aL, eL, aR, eR, lean, hip, kL, kR = P; v3 = lambda x, y, z=0.: np.array([x, y, z], float); D = lambda s, a, z=0.: v3(s * np.sin(a), np.cos(a), z); pel = v3(hip * .5, -.02 + .10 * max(min(kL, kR), 0) + bob); neck = pel + v3(np.sin(lean) * .5, -.50 * np.cos(lean)); ax = v3(np.cos(lean), np.sin(lean)); q_ = {}
-        q_.update(pel=pel, neck=neck, skull=neck + v3(np.sin(lean) * .1, -.15), crown=neck + v3(np.sin(lean) * .16, -.235, -.01 * p.lift), hipL=pel - v3(.085, -.03), hipR=pel + v3(.085, .03))
-        for s, n_, a_, e_ in ((-1, "L", aL, eL), (1, "R", aR, eR)): sh = neck + ax * s * .185 + v3(0, .055); el = sh + D(s, a_, -.08) * .27; q_["sh" + n_] = sh; q_["el" + n_] = el; q_["ha" + n_] = el + D(s, a_ + e_, -.2) * .27
-        for s, n_, k_ in ((-1, "L", kL), (1, "R", kR)): hp = q_["hip" + n_]; kn = hp + v3(s * (.03 + .16 * k_), .42 * np.cos(k_ * .5), -.30 * k_); an = kn + v3(s * .02 - s * .05 * k_, .43 * np.cos(k_ * .35), .28 * k_); q_["kn" + n_] = kn; q_["an" + n_] = an; q_["to" + n_] = an + v3(s * .04, .035, -.13)
-        A = np.array([q_[J[k][0]] for k in names]); B = np.array([q_[J[k][1]] for k in names]); r0 = np.array([J[k][2] for k in names]); r1 = np.array([J[k][3] for k in names]); d = B - A; L = np.linalg.norm(d, axis=1) + 1e-6; d /= L[:, None]; side = np.tile(ax, (13, 1)); side -= d * (side * d).sum(1)[:, None]; bad = np.linalg.norm(side, axis=1) < .2; side[bad] = [0, 0, 1]; side -= d * (side * d).sum(1)[:, None]; side /= np.linalg.norm(side, axis=1)[:, None]; bi_ = np.cross(d, side); flat = np.ones(13); flat[0] = .62
-        s = bs * .5 + .5; j = bone; rr = r0[j] * (1 - s) + r1[j] * s; cap = np.sqrt(np.clip(1 - np.clip((np.abs(bs) - .72) / .28, 0, 1) ** 2, 0, 1)); cap = np.where(j == 2, np.sqrt(1 - bs * bs), cap); ext = np.where(j == 2, .085, np.where(j == 1, .07, .045)); rr = rr * cap * np.where(w < .8, 1, q ** .5); X = A[j] + d[j] * (s * L[j] + bs * ext)[:, None] + side[j] * (rr * np.cos(th))[:, None] + bi_[j] * (rr * np.sin(th) * flat[j])[:, None]; return (X * 1.18 + [0, .02, 0]).astype(np.float32)
-    S["body"] = body
     return S
