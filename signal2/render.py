@@ -181,7 +181,7 @@ SHAPE = shapes.build(ND)
 
 class World:
     """`p` in scenes.py: the song's voices, physical constants, and a few verbs."""
-    BASE = dict(curl=.15, drag=.95, dust=1., emit=0, pull=0., spin=0., twist=.2, width=10., hcurl=.2, hdrag=1., form=0., lock=0., spec=0., shed=0, wind=0., expose=1., time=1., tear=0., trail=.42, open=0., mirror=0, echo=0, paper=False, travel=0., unfold=1., grow=1., mode=0)
+    BASE = dict(curl=.15, drag=.95, dust=1., emit=0, pull=0., spin=0., twist=.2, width=10., hcurl=.2, hdrag=1., form=0., lock=0., spec=0., shed=0, wind=0., expose=1., time=1., tear=0., trail=.42, open=0., mirror=0, echo=0, paper=False, travel=0., unfold=1., grow=1., mode=0, wipe="circle", pace=8, mask="", angle=0., flow=0.)
     SHOW = ("time", "curl", "drag", "form", "pull", "width", "trail", "tear")
 
     def __init__(s):
@@ -189,7 +189,7 @@ class World:
         s.tx, s.txp, s.tv = (np.zeros((NF, 3), np.float32) for _ in range(3)); s.age = np.ones(NF, np.float32); s.life = np.zeros(NF, np.float32); s.tw = np.zeros(NF, np.float32); s.ptr = 0
         s.hx = np.zeros((NH, 3)); s.hv = np.zeros((NH, 3)); s.hage = np.full(NH, 9999.); s.hlife = np.zeros(NH); s.hph = rng.random(NH) * 6.28; s.hsp = np.zeros(NH); s.hrad = rng.uniform(.35, 1.25, NH); s.hid = np.zeros(NH, int)
         s.hw = rng.choice([.08, .3, .5, .75, 1.], NH, p=[.25, .25, .22, .18, .10]); s.htw = rng.uniform(.35, .8, NH); s.c = np.zeros(3); s.goal = np.zeros(3); s.n = 0; s.log = []; s.m = np.zeros((1, 3)); s.mr = 200.; s.frame = 0; s.lt = 0.; s.cloud = "cell"; s.size = 250.; s.fired = (0, -9.)
-        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.; s.since = 0.
+        s.ptrs = dict(kick=0, snap=0, tone=0); s.count = dict(kick=0, snap=0, tone=0); s.hist = []; s.on = np.zeros(0, int); s.force = 0.; s.flash = 0.; s.yaw = 0.; s.pitch = 0.; s.dist = 1.9; s.roll = 0.; s.cy = 0.; s.op = 0.; s.spin4 = 0.; s.slid = 0.; s.ink = 0.; s.mk = 0.; s.mname = ""; s.wname = "circle"; s.mflow = 0.; s.C = s.Cp = None; s.warp = (1., 0.); s.clock = 0.; s.since = 0.
 
     # verbs -------------------------------------------------------
     def mark(s):                                                             # remember which line of scenes.py just acted; the first (kicks) wins
@@ -233,7 +233,8 @@ class World:
         r = 1. if (s.first and s.open and s.op < .5) else .09; s.dist += (s.want[0] - s.dist) * r; s.pitch += (s.want[1] - s.pitch) * r; s.cy += (s.want[3] - s.cy) * r; d = (s.want[2] - s.roll + np.pi) % TAU - np.pi; s.roll += d * r
         if s.look is None: s.yaw += s.turning
         else: s.yaw += ((s.look - s.yaw + np.pi) % TAU - np.pi) * .08
-        s.ink = min(max(s.ink + (1 / 8 if s.paper else -1 / 8), 0), 1); s.op += (s.open - s.op) * (.5 if s.open else .16); s.Cp = s.C; s.C = s.view(); s.Cp = s.C if s.Cp is None or r == 1 else s.Cp
+        s.ink = min(max(s.ink + (1 if s.paper else -1) / s.pace, 0), 1); s.mk = min(max(s.mk + (.1 if s.mask else -.1), 0), 1); s.mname = s.mask or s.mname; s.mflow += s.flow; s.wname = s.wipe if s.ink in (0, 1) or s.first else s.wname
+        s.op += (s.open - s.op) * (.5 if s.open else .16); s.Cp = s.C; s.C = s.view(); s.Cp = s.C if s.Cp is None or r == 1 else s.Cp
         old = s.c; s.c = s.c + (s.goal - s.c) * (.12 + .88 * min(lt / 1.2, 1) ** 2); cv = s.c - old; s.clock += dt / FPS; s.slid += s.travel * dt
         if s.emit: i = rng.integers(0, ND, int(s.emit * dt)); s.x[i] = s.c - cv * rng.random((len(i), 1)) + rng.normal(0, 3, (len(i), 3)); s.v[i] = cv * .25 + rng.normal(0, 1.5, (len(i), 3))
         if s.shed: i = rng.integers(0, ND, int(s.shed * dt)); s.free[i] = np.maximum(s.free[i], 34); s.v[i] += rng.normal(0, 1.6, (len(i), 3))
@@ -282,6 +283,30 @@ _a = np.clip((260 - np.arange(260)) / 90, 0, 1)[None] * np.clip((720 - np.arange
 ORDER = list(dict.fromkeys(fn.__name__ for _, fn in scenes.TIMELINE)); ALL = [x for k in ORDER for x in SRC[k]]
 
 
+BLIND = (XX % 90) / 90; TILE = np.random.default_rng(4).permutation(16 * 9).reshape(16, 9).repeat(120, 0).repeat(120, 1)[:H, :W].astype(np.float32) / 144; CHECK = ((YY // 640) + (XX // 360)) % 2
+
+
+def negative(w):
+    """How far each pixel is flipped to black on white: a wipe (all of the frame, in time) crossed with a mask (part of it, in space)."""
+    cx, cy = w.C[13], w.C[14]; dx, dy = XX - cx, YY - cy; k = w.ink; clip = lambda a: np.clip(a, 0, 1); q = k
+    if 0 < k < 1:
+        if w.wname == "circle": q = clip((k ** 1.4 * 1500 - np.hypot(dx, dy)) / 40)
+        elif w.wname == "blinds": q = clip((k * 1.7 - XX / W * .7 - BLIND) * 30)
+        elif w.wname == "clock": q = clip((k * 1.02 - (np.arctan2(dx, -dy) / TAU) % 1) * 60)
+        elif w.wname == "tiles": q = clip((k * 1.1 - TILE) * 14)
+        elif w.wname == "slide": q = clip((k * (W + H * .5 + 80) - XX - YY * .5) / 30)
+    if w.mk > 0:
+        f = w.mflow; n = w.mname
+        if n == "half": p = clip(dx * np.cos(w.angle) + dy * np.sin(w.angle) + .5)
+        elif n == "rings": r = np.hypot(dx, dy) + 1; p = clip(np.sin(np.log(r) * 5.2 - f) * r * .19 + .5)
+        elif n == "fan": r = np.hypot(dx, dy); p = clip(np.sin(np.arctan2(dy, dx) * 6 + f) * r / 6 + .5)
+        elif n == "checker": p = (CHECK + int(f)) % 2
+        elif n == "bars": p = clip(np.sin((YY + XX * .25) / 230 * np.pi - f) * 73 + .5)
+        else: x, y, _ = project(w.C, *w.c); p = clip(250 + 170 * w.kick - np.hypot(XX - x, YY - y) + .5)
+        c = clip((w.mk ** 1.4 * 1500 - np.hypot(dx, dy)) / 40) if w.mk < 1 else 1.; q = q * (1 - c) + np.abs(q - p) * c
+    return q
+
+
 def hud(field, w):
     t, lt = w.t, w.lt; op = w.op; TOP = TOP0 + int(op ** 1.5 * 760); HY = FH + int(op * 700); side = 1 - op; full = field.copy(); full[:720, :260] = (full[:720, :260] * SHADE).astype(np.uint8); im = Image.fromarray(full); ov = Image.new("L", (W, H)); d = ImageDraw.Draw(ov); g = lambda a: int(np.clip(a, 0, 1) * 255); y = 34; fade = np.clip(t / 1.5, 0, 1) * np.clip((DUR - .4 - t) / 1.5, 0, 1)
     def row(a, b, al):
@@ -304,7 +329,7 @@ def hud(field, w):
         else: d.text((88, yy), shown, g((.92 if i < n else .17) * (.55 if "#" in l else 1)), F17)
         if i < n and shown != l and shown: d.rectangle([end, yy, end + 9, yy + 21], fill=g(.9))
         m = re.match(r"\s+p\.(\w+) = (.*[a-z(].*)", l)
-        if m and i < n and shown == l: tx = f"{getattr(w, m[1]):.3f}"; e2 = end + 18 + F13.getlength(tx); d.rectangle([end + 10, yy, e2, yy + 21], fill=g(.62)); d.text((end + 14, yy + 1), tx, 0, F13); ly = (e2 + 8, yy + 11) if i == cur else ly
+        if m and i < n and shown == l and not isinstance(getattr(w, m[1]), str): tx = f"{getattr(w, m[1]):.3f}"; e2 = end + 18 + F13.getlength(tx); d.rectangle([end + 10, yy, e2, yy + 21], fill=g(.62)); d.text((end + 14, yy + 1), tx, 0, F13); ly = (e2 + 8, yy + 11) if i == cur else ly
     if op > .05:                                                            # full frame: the listing steps aside, the line that acts is set large
         k = next((l for no, l in SRC[w.name] if no == w.fired[0]), None) if hot > .02 else None; nm = f"{w.name}()"[:max(int(lt * 40), 0)]; d.text((60, 1610 + 380 * (1 - op)), nm, g(op), F90)
         if k: yy = 1746; k = k.strip(); q = g(op * (.25 + .75 * hot)); d.rectangle([60, yy - 6, 76 + F28.getlength(k), yy + 40], fill=q); d.text((68, yy), k, 0, F28); d.line([(76 + F28.getlength(k), yy + 17), (HUB, yy + 17), (HUB, HY)] if F28.getlength(k) < 560 else [(HUB, yy - 6), (HUB, HY)], fill=q, width=1); ly = None
@@ -326,8 +351,7 @@ def hud(field, w):
         if len(v) > 1: d.line([(x0 + 2 * j, y0 + 48 - 32 * min(q, 1)) for j, q in enumerate(v)], fill=g(.8), width=1)
     for j, v in enumerate(w.bands[::-1]): d.rectangle([x0, TOP + 416 + j * 16, x0 + 122 * min(v / 2.2, 1), TOP + 426 + j * 16], fill=g(.25 + .3 * min(v, 2)))
     a, b = np.asarray(im).astype(np.int32), np.asarray(ov).astype(np.int32); m = np.maximum(a, b); 
-    if w.ink > 0:                                                           # paper spreads outward from the light
-        R = w.ink ** 1.4 * 1500; q = np.clip((R - np.hypot(XX - w.C[13], YY - w.C[14])) / 40, 0, 1) if w.ink < 1 else 1.; m = m * (1 - q) + (232 - m * .91) * q
+    if w.ink > 0 or w.mk > 0: q = negative(w); m = m * (1 - q) + (232 - m * .91) * q
     return (m * fade).astype(np.uint8)
 
 

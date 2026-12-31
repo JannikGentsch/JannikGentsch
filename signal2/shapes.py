@@ -32,6 +32,11 @@ def build(n):
         ps = np.minimum(u, p.grow * 1.02) * TAU; a, b = np.cos(ht / 2), np.sin(ht / 2); f = hp + t * .25; x1, x2, x3, x4 = a * np.cos(ps + f), a * np.sin(ps + f), b * np.cos(ps), b * np.sin(ps); c = t * .22; x1, x4 = x1 * np.cos(c) - x4 * np.sin(c), x1 * np.sin(c) + x4 * np.cos(c); k = 1 / (1.06 - x4); X, Y, Z = x1 * k, x2 * k, x3 * k; r = np.sqrt(X * X + Y * Y + Z * Z) + 1e-6; g = 1.15 * np.tanh(r * .62) / r; return st(X * g, Z * g, Y * g) + (g3 * .0022).astype(np.float32)
     S["hopf"] = hopf
 
+    # harmonograph: a family of swinging curves; the ratios change with mode
+    RAT = [(2, 3, 5), (3, 4, 2), (3, 5, 4), (5, 6, 3), (4, 7, 2), (5, 8, 3), (3, 7, 5), (2, 5, 3)]; fam = np.floor(v * 26) / 26
+    def harmon(t, p): a, b, c = RAT[int(p.mode) % 8]; s = u * TAU; k = 1 - .34 * fam; return st(k * np.sin(a * s + fam * .9 + t * .23), k * np.sin(b * s + t * .31), k * np.sin(c * s + fam * 1.4 - t * .19)) * .92 + (g3 * .002).astype(np.float32)
+    S["harmon"] = harmon
+
     # tesseract
     C = np.array([[x, y, z, k] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1) for k in (-1, 1)], float); E = [(a, b) for a in range(16) for b in range(a + 1, 16) if np.abs(C[a] - C[b]).sum() == 2]; ed = np.array(E)[R.integers(0, 32, n)]; P4 = C[ed[:, 0]] + (C[ed[:, 1]] - C[ed[:, 0]]) * u[:, None]; m = w > .9; P4[m] *= (np.floor(q[m] * 5) / 5)[:, None]
     def tess(t, p):

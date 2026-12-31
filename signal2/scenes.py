@@ -35,6 +35,8 @@ def gyro(p, t):
 
 def chladni(p, t):
     # sound, drawn in sand
+    p.paper = t > 6
+    p.pace = 18
     p.mode = 1 + int(t / 2.4)
     p.shape("chladni", size=390)
     p.form = 0.09
@@ -62,22 +64,28 @@ def echo(p, t):
 
 
 def weave(p, t):
-    # every hit throws a thread
+    # every bar another chord, every hit a thread
+    p.paper = 6 <= t < 9
+    p.wipe = "clock"
+    p.mode = int(t / 1.5)
+    p.shape("harmon", size=400)
+    p.form = 0.10
+    p.drag = 0.70
+    p.dust = 1.3
+    p.orbit(0.012 + 0.03 * p.kick)
+    p.camera(dist=1.15 - 0.35 * ease(t, 6, 12),
+             roll=0.25 * sin(t * 0.5))
     if p.hit("kick"):
-        p.launch(9, speed=22)
+        p.launch(5, speed=22)
+        p.scatter(7 * p.force)
     if p.hit("snap"):
-        p.launch(2, speed=15)
-    p.light(240 * sin(t * 0.9), 140 * sin(t * 1.4),
-            300 * cos(t * 0.7))
-    p.emit = 900
-    p.hcurl = 0.5
-    p.curl = 0.25 + 0.5 * p.kick
-    p.orbit(0.012)
-    p.camera(dist=1.1, roll=0.25 * sin(t * 0.5))
-
+        p.launch(1, speed=15)
 
 def storm(p, t):
     # chaos, but it has a shape
+    if t >= 6:
+        p.mask = "half"
+    p.angle = t * 0.7
     p.shape("attractor", size=330)
     p.form = 0.10
     p.drag = 0.70
@@ -91,6 +99,8 @@ def storm(p, t):
 
 def hopf(p, t):
     # quiet. every circle is linked with every other
+    p.paper = 6 <= t < 11
+    p.pace = 18
     p.shape("hopf", size=430)
     p.grow = ease(t, 0, 8)
     p.form = 0.06
@@ -106,6 +116,9 @@ def hopf(p, t):
 
 def fold(p, t):
     # four dimensions. it winds itself up
+    n = int(t / 3) if t < 6 else int(t / 1.5)
+    p.paper = n % 2 == 1 and t < 10.5
+    p.wipe = "slide"
     p.spin4 = 0.4 * t + 0.09 * t * t
     p.shape("tesseract",
             size=420 - 400 * ease(t, 10, 11.9))
@@ -118,6 +131,8 @@ def fold(p, t):
 
 def swarm(p, t):
     # it breaks open
+    p.paper = 4.5 <= t < 7.5
+    p.wipe = "blinds"
     p.open = 1.0
     if p.once(0.0):
         p.burst(speed=30)
@@ -138,7 +153,7 @@ def swarm(p, t):
 
 def ink(p, t):
     # the same light, seen from behind
-    p.paper = True
+    p.paper = t < 5.7
     if p.once(0.0):
         p.clear()
     p.shape("galaxy", size=560)
@@ -155,6 +170,8 @@ def ink(p, t):
 
 def nine(p, t):
     # it remembers its last second
+    p.mask = "checker"
+    p.flow = p.every(1.5)
     p.open = 1.0
     p.echo = 3
     if p.once(0.0):
@@ -173,6 +190,9 @@ def nine(p, t):
 
 def tunnel(p, t):
     # inside its own voice
+    if t > 3:
+        p.mask = "rings"
+    p.flow = 0.05 + 0.22 * p.kick
     p.open = 1.0
     p.shape("tunnel", size=420)
     p.lock = ease(t, 0, 1.2)
@@ -190,6 +210,9 @@ def tunnel(p, t):
 
 def mirror(p, t):
     # one thread is enough for a cathedral
+    if t >= 6:
+        p.mask = "fan"
+    p.flow = 0.03
     p.open = 1.0
     p.mirror = 8 if t < 6 else 12
     p.shape("knot" if t < 6 else "crystal", size=460)
@@ -207,6 +230,9 @@ def mirror(p, t):
 
 def silk(p, t):
     # the warmth is back. one long breath
+    if t >= 4.5:
+        p.mask = "bars"
+    p.flow = 0.025
     p.shape("silk", size=400)
     p.form = 0.11
     p.drag = 0.68
@@ -225,6 +251,8 @@ def silk(p, t):
 
 def stutter(p, t):
     # time only moves when it is hit
+    p.paper = int(t / 3) % 2 == 1
+    p.wipe = "tiles"
     p.time = 0.05 + 1.9 * max(p.kick, 0.6 * p.snap)
     p.tear = 90 * p.snap
     p.shape("helix", size=620)
@@ -262,6 +290,7 @@ def bloom(p, t):
     # then hold your breath
     held = ease(t, 0.9, 1.4) - ease(t, 2.6, 3.0)
     p.time = 1.0 - 0.97 * held
+    p.paper = 0.9 <= t < 2.8
     p.orbit(0.010 + 0.055 * held)
     p.camera(dist=1.1 - 0.45 * held, pitch=0.5 * held)
     p.hdrag = 0.985
@@ -274,6 +303,7 @@ def bloom(p, t):
 def facets(p, t):
     # it comes apart, bar by bar, and holds
     b = (t / 1.5) % 1
+    p.paper = t >= 4.5 and b < 0.6
     p.shape("crystal", size=430)
     p.unfold = ease(b, 0, 0.18) - ease(b, 0.6, 0.95)\
         + 0.25 * p.kick
@@ -293,6 +323,8 @@ def facets(p, t):
 
 def columns(p, t):
     # sixteen voices, a hundred columns
+    p.mask = "half"
+    p.angle = pi / 2 + 0.5 * sin(t * 1.05)
     p.open = 1.0
     p.shape("columns", size=620)
     p.form = 0.24
@@ -323,6 +355,8 @@ def paper(p, t):
 
 def abyss(p, t):
     # falling outward now
+    p.mask = "rings"
+    p.flow = -0.06 - 0.2 * p.kick
     p.open = 1.0
     p.feedback(zoom=1.05 + 0.05 * p.kick, roll=-0.02)
     p.trail = 0.88
@@ -339,10 +373,12 @@ def abyss(p, t):
 def many(p, t):
     # it can be anything now
     k = int(t / 0.75) % 8
-    p.shape(("chladni", "knot", "silk", "cube", "gyro",
+    p.shape(("chladni", "knot", "harmon", "cube", "gyro",
              "helix", "hopf", "crystal")[k], size=430)
     p.unfold = 0.5 + 0.5 * p.kick
-    p.paper = 4 <= k
+    p.paper = k % 4 >= 2
+    p.wipe = ("tiles", "slide",
+              "clock", "blinds")[k // 2]
     p.form = 0.30
     p.drag = 0.50
     p.dust = 1.6
@@ -357,6 +393,9 @@ def many(p, t):
 def stabs(p, t):
     # each blow shakes loose a memory
     p.open = 1.0
+    p.paper = 3 <= t < 6 or t >= 9
+    p.wipe = "blinds"
+    p.mask = "lens"
     k = int(t / 3) % 4
     p.shape(("cell", "silk", "crystal", "tesseract")[k],
             size=(400, 400, 430, 300)[k])
@@ -377,6 +416,8 @@ def stabs(p, t):
 
 def home(p, t):
     # it closes. a line, a point. it has heard
+    p.paper = t < 1.2
+    p.pace = 40
     p.shape("gyro", size=360)
     p.unfold = 1.0 - ease(t, 0.6, 2.6)
     p.form = 0.12
